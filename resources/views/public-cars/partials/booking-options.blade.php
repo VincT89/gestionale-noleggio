@@ -6,8 +6,14 @@
 
 <section class="amd-booking-options" aria-labelledby="booking-options-title">
     <h2 id="booking-options-title">Protezione ed extra</h2>
-    <div class="amd-option-panel">
-        <h3>Protezione standard inclusa</h3>
+    <div class="amd-option-panel amd-protection-panel amd-protection-standard">
+        <div class="amd-protection-heading">
+            @include('public-cars.partials.protection-artwork', ['protectionVariant' => 'standard'])
+            <div class="amd-protection-heading-copy">
+                <h3 class="amd-protection-badge">AMD Standard</h3>
+                <p class="amd-option-price">Inclusa nel prezzo</p>
+            </div>
+        </div>
         @include('public-cars.partials.option-coverage', ['entries' => $standard['coverage']])
         @include('public-cars.partials.option-terms', ['option' => $standard])
     </div>
@@ -19,23 +25,26 @@
         <fieldset class="amd-options-list">
             <legend>{{ $groupLabel }}</legend>
             @foreach($groupExtras as $extra)
-                <div class="amd-option-panel">
+                <div @class(['amd-option-panel', 'amd-protection-panel amd-protection-plus' => $extraKind === 'plus'])>
+                    @if($extraKind === 'plus')
+                        <div class="amd-protection-heading">
+                            @include('public-cars.partials.protection-artwork', ['protectionVariant' => 'plus'])
+                            <div class="amd-protection-heading-copy">
+                                <h3 class="amd-protection-badge">{{ $extra['name'] }}</h3>
+                                @include('public-cars.partials.option-price', ['priceId' => 'booking-extra-price-'.$extra['id']])
+                            </div>
+                        </div>
+                    @endif
                     <label class="amd-option-choice" for="booking-extra-{{ $extra['id'] }}">
                         <input id="booking-extra-{{ $extra['id'] }}" type="checkbox" name="extras[]" value="{{ $extra['id'] }}"
                                data-extra-price="{{ $extra['total_cents'] }}" data-extra-depositable="{{ $extra['depositable'] ? '1' : '0' }}"
+                               @if($extraKind === 'plus') aria-describedby="booking-extra-price-{{ $extra['id'] }}" @endif
                                @checked(in_array($extra['id'], $selectedIds, true)) @disabled($readonlyOptions ?? false)>
                         <span>
-                            <strong>{{ $extra['name'] }}</strong>
-                            <span class="amd-option-price">
-                                @if($extra['price_unit'] === 'multiplier' && $extra['total_cents'] > 0)
-                                    +{{ $money($extra['total_cents']) }} per il noleggio
-                                @else
-                                    @if($extra['price_unit'] === 'day' && $extra['price_cents'] > 0)
-                                        {{ $money($extra['price_cents']) }} al giorno ·
-                                    @endif
-                                    {{ $extra['total_cents'] === 0 ? 'Gratuito' : $money($extra['total_cents']).' per il noleggio' }}
-                                @endif
-                            </span>
+                            <strong>{{ $extraKind === 'plus' ? 'Aggiungi '.$extra['name'] : $extra['name'] }}</strong>
+                            @if($extraKind !== 'plus')
+                                @include('public-cars.partials.option-price', ['priceId' => null])
+                            @endif
                         </span>
                     </label>
                     @if($extra['price_unit'] === 'multiplier')

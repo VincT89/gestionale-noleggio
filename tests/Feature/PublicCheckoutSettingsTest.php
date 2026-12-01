@@ -187,7 +187,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         AmdRentOption::create(['organization_id' => 1, 'kind' => 'service', 'name' => 'Seggiolino dimostrativo',
             'published' => true, 'is_available' => true, 'price_unit' => 'day', 'price_cents' => 1000]);
         $page = $this->checkout()->assertSee('Seggiolino dimostrativo')->assertDontSee($blocked->name)
-            ->assertSeeInOrder(['Protezione standard inclusa', 'Accessori e servizi aggiuntivi', 'Seggiolino dimostrativo', 'Dati di fatturazione']);
+            ->assertSeeInOrder(['AMD Standard', 'Accessori e servizi aggiuntivi', 'Seggiolino dimostrativo', 'Dati di fatturazione']);
         $this->post(route('public-cars.booking.store', 1), $this->form($page, ['extras' => [$blocked->id], 'displayed_total_cents' => 30500]))->assertSessionHasErrors('extras');
         $this->assertDatabaseCount('public_bookings', 0);
     }

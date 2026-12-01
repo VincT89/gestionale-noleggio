@@ -52,7 +52,7 @@ class AmdRentDemoInsuranceTest extends PublicBookingTestCase
     public function test_demo_details_show_real_options_markup_without_enabling_checkout(): void
     {
         $this->seedProtections();
-        $page = $this->demoDetail()->assertOk()->assertSee('Protezione standard inclusa')
+        $page = $this->demoDetail()->assertOk()->assertSee('AMD Standard')
             ->assertSee('AMD Plus')->assertSee('+88,00 € per il noleggio')->assertSee('3.000,00 €')
             ->assertSee('500,00 €')->assertSee('condizioni dimostrativi')->assertDontSee('Prenota questa auto');
         $document = new \DOMDocument();
@@ -72,7 +72,7 @@ class AmdRentDemoInsuranceTest extends PublicBookingTestCase
         $this->get(route('public-cars.show', ['pricelist' => 2] + $this->demoPeriod()))->assertOk()
             ->assertSee('Prenota questa auto')->assertDontSee('Anteprima delle protezioni');
         $this->get(route('public-cars.booking.create', ['pricelist' => 2] + $this->demoPeriod()))->assertOk()
-            ->assertSee('Protezione standard inclusa')->assertDontSee('AMD Plus');
+            ->assertSee('AMD Standard')->assertDontSee('AMD Plus');
     }
 
     protected function seedProtections(): void
