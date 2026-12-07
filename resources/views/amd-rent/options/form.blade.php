@@ -66,15 +66,11 @@
                         <select class="app-field" id="option-type" name="protection_type">
                             <option value="">Da definire</option>
                             <option value="reduction" @selected($value('protection_type', $option->protection_type) === 'reduction')>Riduzione delle franchigie nel contratto di noleggio</option>
-                            <option value="policy" @selected($value('protection_type', $option->protection_type) === 'policy')>Polizza assicurativa separata</option>
                         </select>
                     </div>
-                    <div>
-                        <label for="option-provider">Fornitore della polizza</label>
-                        <input class="app-field" id="option-provider" name="provider" maxlength="150" value="{{ $value('provider', $option->provider) }}">
-                    </div>
                 </div>
-                <p class="app-muted">Per pubblicare AMD Plus indica prezzo, coperture ed esclusioni. Per una polizza indica anche il fornitore e il link alle condizioni.</p>
+                <p class="app-muted">AMD Plus è un servizio contrattuale di riduzione della responsabilità economica, non una polizza assicurativa. Indica prezzo, coperture ed esclusioni.</p>
+                @if($option->protection_type === 'policy')<p class="amr-alert">Questa configurazione non è offerta nelle nuove prenotazioni. Per aggiornare AMD Plus scegli la riduzione delle franchigie e verifica le condizioni.</p>@endif
             @endif
 
             <div>
@@ -121,7 +117,6 @@
                     <p class="app-muted" id="option-price-multiplier-help">Nella modalità «Moltiplicatore della tariffa auto», 1,88 porta una tariffa di 100 € a 188 €. Il supplemento è la differenza di 88 €. Consegna, cauzione e altri extra hanno voci separate.</p>
                 @endif
                 @foreach([
-                    'depositable' => 'Includi nel calcolo dell’acconto online del 15%',
                     'commissionable' => 'Includi nella base per la commissione AMD Rent',
                 ] as $field => $text)
                     <div>
@@ -129,6 +124,7 @@
                         <label class="amr-check"><input name="{{ $field }}" type="checkbox" value="1" @checked($value($field, $option->{$field}))><span>{{ $text }}</span></label>
                     </div>
                 @endforeach
+                <p class="app-muted">Il servizio di prenotazione online del 10% comprende il noleggio e tutti i servizi selezionati. La cauzione è separata.</p>
                 @if($kind === 'service')
                     <div>
                         <input type="hidden" name="covers_second_driver" value="0">

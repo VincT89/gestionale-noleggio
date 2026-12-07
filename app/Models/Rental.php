@@ -281,6 +281,9 @@ protected function resolveIncludedKm(): ?int
     /** @var array $snap */
     $snap = is_array($snapModel->pricing_snapshot ?? null) ? $snapModel->pricing_snapshot : [];
 
+    /** The documents do not define a proportional monthly allowance: an automatic daily total would invent one. */
+    if (($snap['mileage_policy'] ?? null) === \App\Services\AmdRent\MileageTerms::CURRENT) return null;
+
     // Il contratto rappresenta un limite giornaliero esplicitamente nullo come illimitato.
     if (array_key_exists('km_daily_limit', $snap) && $snap['km_daily_limit'] === null) {
         return null;

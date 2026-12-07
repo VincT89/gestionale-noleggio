@@ -271,6 +271,7 @@ class DashboardController extends Controller
         ];
 
         $viewData = [
+            'legal_documents_snapshot' => app(\App\Services\LegalDocuments::class)->contractSnapshot(),
             'org'                => $org,
             'rental'             => $rental,
             'customer'           => $customer,

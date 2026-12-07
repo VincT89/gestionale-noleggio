@@ -25,7 +25,7 @@
         @endif
         @if($booking->status_label === 'Confermata')
             <p>La prenotazione è registrata nel gestionale del noleggiatore e l’auto è riservata per il periodo indicato.</p>
-            <p>Conserva questa pagina e il riferimento. Il saldo previsto si paga al ritiro; la cauzione è indicata separatamente nel riepilogo.</p>
+            <p>Conserva questa pagina e il riferimento. I pagamenti presso il noleggiatore seguono le condizioni riepilogate; la cauzione è indicata separatamente.</p>
             <p>Il noleggiatore completerà con te i dati del conducente e il contratto prima della consegna.</p>
         @else<p>Stato aggiornato della prenotazione: <strong>{{ $booking->status_label }}</strong>.</p>@endif
         @include('public-cars.partials.agreed-options', ['terms' => $car])

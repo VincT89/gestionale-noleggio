@@ -27,21 +27,25 @@ class PublicBookingTest extends PublicBookingTestCase
         return $this->post(route(($preview ? 'public-cars.preview' : 'public-cars').'.booking.store', $offer), $form);
     }
 
-    public function test_booking_is_confirmed_unpaid_and_immediately_removes_the_vehicle(): void
+    public function test_booking_waits_for_service_payment_and_immediately_holds_the_vehicle(): void
     {
         Mail::fake();
         $this->offer();
         $response = $this->submit($this->form())->assertStatus(303);
         $booking = PublicBooking::firstOrFail();
         $this->assertSame('reserved', $booking->rental->status);
-        $this->assertSame('pay_at_pickup', $booking->payment_method);
+        $this->assertSame('stripe', $booking->payment_method);
+        $this->assertSame('pending', $booking->payment_status);
         $this->assertSame(30000, $booking->total_cents);
+        $this->assertSame(3000, $booking->online_due_cents);
+        $this->assertSame(30000, $booking->pickup_due_cents);
+        $this->assertSame(33000, $booking->customer_total_cents);
         $this->assertSame('300.00', $booking->rental->final_amount_override);
         $this->assertSame(1, (int) $booking->rental->number_id);
         $this->assertDatabaseCount('renter_contract_number_ledger', 1);
         $this->assertSame(30000, RentalContractSnapshot::first()->pricing_snapshot['tariff_total_cents']);
         $this->assertSame(0, app(PublicVehicleSearch::class)->search(\App\Models\VehiclePricelist::forPublicRental(), $this->period())->count());
-        $this->get($response->headers->get('Location'))->assertOk()->assertSee('Prenotazione confermata')->assertSee($booking->reference)
+        $this->get($booking->confirmationUrl())->assertOk()->assertSee('In attesa di pagamento')->assertSee($booking->reference)
             ->assertDontSee('cliente@example.test')->assertDontSee('TESTPLATE');
         Mail::assertNothingSent();
     }
@@ -64,6 +68,8 @@ class PublicBookingTest extends PublicBookingTestCase
     {
         $this->offer(); $form = $this->form();
         $first = $this->submit($form)->assertStatus(303);
+        $booking = PublicBooking::firstOrFail();
+        $this->fakeOpenStripeCheckoutRead($booking);
         $again = $this->submit($form)->assertStatus(303);
         $this->assertSame($first->headers->get('Location'), $again->headers->get('Location'));
         foreach (['public_bookings', 'rentals', 'customers', 'renter_contract_number_ledger'] as $table) $this->assertDatabaseCount($table, 1);
@@ -148,8 +154,9 @@ class PublicBookingTest extends PublicBookingTestCase
         $pdf = $this->get($booking->pdfUrl())->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $pdf->getContent());
         $html = view('pdfs.public-booking', ['booking' => $booking, 'car' => $booking->quote_snapshot])->render();
-        foreach ([$booking->reference, 'Cliente Di Prova', '300,00 EUR', 'Al ritiro', 'Proprietario di prova'] as $text) $this->assertStringContainsString($text, $html);
+        foreach ([$booking->reference, 'Cliente Di Prova', '300,00 EUR', '30,00 EUR', 'Proprietario di prova'] as $text) $this->assertStringContainsString($text, $html);
         $this->assertStringNotContainsString('TESTPLATE', $html);
+        $booking->update(['payment_status' => 'paid', 'online_paid_cents' => $booking->online_due_cents]);
         $booking->rental->update(['status' => 'cancelled']);
         $html = view('pdfs.public-booking', ['booking' => $booking->fresh(), 'car' => $booking->quote_snapshot])->render();
         $this->assertStringContainsString('Annullata', $html);
@@ -200,6 +207,7 @@ class PublicBookingTest extends PublicBookingTestCase
             URL::forceScheme('https');
             $this->assertSame($booking->confirmationUrl(), $booking->shareableConfirmationUrl());
             $this->assertStringContainsString($booking->confirmationUrl(), rawurldecode($booking->whatsappComposeUrl()));
+            $booking->update(['payment_status' => 'paid', 'online_paid_cents' => $booking->online_due_cents]);
             $booking->rental->update(['status' => 'cancelled']);
             $text = $booking->fresh()->shareText();
             $this->assertStringContainsString('Annullata', $text);
@@ -225,8 +233,8 @@ class PublicBookingTest extends PublicBookingTestCase
         $this->assertSame(50000, $booking->fresh()->deposit_cents);
         $this->assertSame(50000, RentalContractSnapshot::first()->pricing_snapshot['deposit_cents']);
         $this->get(route('public-bookings.confirmation', $booking->reference))->assertForbidden();
-        $this->get($response->headers->get('Location'))->assertOk()->assertSee('300,00')->assertSee('500,00')->assertDontSee('750,25')->assertDontSee('2.970,00');
-        $this->get(str_replace($booking->reference, 'AMD-TAMPERED', $response->headers->get('Location')))->assertForbidden();
+        $this->get($booking->confirmationUrl())->assertOk()->assertSee('300,00')->assertSee('500,00')->assertDontSee('750,25')->assertDontSee('2.970,00');
+        $this->get(str_replace($booking->reference, 'AMD-TAMPERED', $booking->confirmationUrl()))->assertForbidden();
     }
 
     public function test_existing_customer_is_not_claimed_or_modified_by_email(): void
@@ -271,7 +279,10 @@ class PublicBookingTest extends PublicBookingTestCase
     {
         $this->offer(); $form = $this->form();
         for ($i = 0; $i < 6; $i++) $this->get(route('public-cars.index'))->assertOk();
-        for ($i = 0; $i < 5; $i++) $this->submit($form)->assertStatus(303);
+        for ($i = 0; $i < 5; $i++) {
+            $this->submit($form)->assertStatus(303);
+            if ($i === 0) $this->fakeOpenStripeCheckoutRead(PublicBooking::firstOrFail());
+        }
         $this->submit($form)->assertStatus(429);
         $this->assertDatabaseCount('rentals', 1);
     }
@@ -279,8 +290,10 @@ class PublicBookingTest extends PublicBookingTestCase
     public function test_cancellation_releases_the_vehicle_and_updates_the_confirmation(): void
     {
         $this->offer(); $response = $this->submit($this->form());
-        PublicBooking::first()->rental->update(['status' => 'cancelled']);
-        $this->get($response->headers->get('Location'))->assertOk()->assertSee('Prenotazione annullata')->assertDontSee('l’auto è riservata');
+        $booking = PublicBooking::first();
+        $booking->update(['payment_status' => 'paid', 'online_paid_cents' => $booking->online_due_cents]);
+        $booking->rental->update(['status' => 'cancelled']);
+        $this->get($booking->confirmationUrl())->assertOk()->assertSee('Prenotazione annullata')->assertDontSee('l’auto è riservata');
         $this->assertCount(1, app(PublicVehicleSearch::class)->search(\App\Models\VehiclePricelist::forPublicRental(), $this->period()));
     }
 

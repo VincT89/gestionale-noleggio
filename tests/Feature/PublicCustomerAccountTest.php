@@ -202,7 +202,7 @@ class PublicCustomerAccountTest extends PublicBookingTestCase
     public function test_customer_sees_only_own_bookings_and_can_download_own_confirmation(): void
     {
         $booking = $this->booking();
-        $booking->update(['payment_method' => 'stripe', 'payment_status' => 'paid', 'online_paid_cents' => 6000]);
+        $booking->update(['payment_method' => 'stripe', 'payment_status' => 'paid', 'online_paid_cents' => 3000]);
         $owner = $this->customer();
         $other = $this->customer('other@example.test');
         $this->signIn($other);
@@ -210,7 +210,7 @@ class PublicCustomerAccountTest extends PublicBookingTestCase
         $this->get(route('public-account.booking', $booking->reference))->assertNotFound();
         $this->get(route('public-account.booking.pdf', $booking->reference))->assertNotFound();
         $this->signIn($owner);
-        $this->get(route('public-account.bookings'))->assertOk()->assertSee($booking->reference)->assertSee('60,00')->assertSee('240,00');
+        $this->get(route('public-account.bookings'))->assertOk()->assertSee($booking->reference)->assertSee('30,00')->assertSee('300,00');
         $this->get(route('public-account.booking', $booking->reference))->assertOk()->assertSee($booking->reference);
         $this->get(route('public-account.booking.pdf', $booking->reference))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertSame($owner->id, $booking->fresh()->public_customer_id);

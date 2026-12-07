@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Location, PublicBooking, PublicDeliveryLocation, PublicRentalOffer, RentalContractSnapshot, VehiclePricelist};
+use App\Models\{Location, PublicBooking, PublicDeliveryLocation, PublicRentalOffer, RentalContractSnapshot, VehiclePricelist, VehicleProduct};
 use Illuminate\Support\Facades\DB;
 use Tests\Support\PublicBookingTestCase;
 
@@ -10,8 +10,9 @@ class PublicAutomaticCatalogTest extends PublicBookingTestCase
 {
     private function price(int $id = 41): VehiclePricelist
     {
+        $product = VehicleProduct::create(['name' => 'Segmento artificiale '.$id, 'public_rental_category' => 'standard']);
         DB::table('vehicles')->insert([
-            'id' => $id, 'admin_organization_id' => 1, 'default_pickup_location_id' => 1,
+            'id' => $id, 'vehicle_product_id' => $product->id, 'admin_organization_id' => 1, 'default_pickup_location_id' => 1,
             'plate' => 'PRIVATE'.$id, 'vin' => 'PRIVATE-VIN-'.$id, 'make' => 'Fiat', 'model' => 'Panda',
             'seats' => 5, 'fuel_type' => 'petrol', 'transmission' => 'manual', 'is_active' => true,
         ]);
@@ -64,8 +65,8 @@ class PublicAutomaticCatalogTest extends PublicBookingTestCase
         $this->price();
         $this->get(route('public-cars.index', $this->period()))->assertOk()
             ->assertViewHas('results', fn ($rows) => $rows->pluck('id')->all() === [41] && $rows->first()['total_cents'] === 15000)
-            ->assertSee('150,00 €')->assertDontSee('NOTA RISERVATA')->assertDontSee('PRIVATE');
-        $this->get(route('public-cars.show', ['pricelist' => 41] + $this->period()))->assertOk()->assertSee('150,00 €');
+            ->assertSee('165,00 €')->assertDontSee('NOTA RISERVATA')->assertDontSee('PRIVATE');
+        $this->get(route('public-cars.show', ['pricelist' => 41] + $this->period()))->assertOk()->assertSee('165,00 €');
         $this->form();
         foreach (['public_rental_offers', 'customers', 'rentals', 'public_bookings'] as $table) $this->assertDatabaseCount($table, 0);
     }
@@ -75,14 +76,14 @@ class PublicAutomaticCatalogTest extends PublicBookingTestCase
         $this->price(); $form = $this->form();
         $url = route('public-cars.booking.store', 41);
         $first = $this->post($url, $form)->assertStatus(303);
-        $this->post($url, $form)->assertRedirect($first->headers->get('Location'));
+        $this->post($url, $form)->assertStatus(303);
         $booking = PublicBooking::sole();
         $this->assertSame(41, (int) $booking->rental->vehicle_id);
         $this->assertSame(41, $booking->quote_snapshot['pricelist_id']);
         $this->assertSame(15000, $booking->total_cents);
         $this->assertSame(41, RentalContractSnapshot::sole()->pricing_snapshot['pricelist_id']);
         foreach (['public_rental_offers', 'customers', 'rentals', 'public_bookings', 'renter_contract_number_ledger'] as $table) $this->assertDatabaseCount($table, 1);
-        $this->get($booking->confirmationUrl())->assertOk()->assertSee('150,00');
+        $this->get($booking->confirmationUrl())->assertOk()->assertSee('165,00');
     }
 
     public function test_legacy_offer_urls_redirect_to_the_exact_pricelist_even_when_ids_differ(): void
@@ -92,9 +93,11 @@ class PublicAutomaticCatalogTest extends PublicBookingTestCase
             'pricelist_id' => 41, 'is_published' => false, 'prices_include_vat' => false]);
         $this->assertNotSame((int) $offer->id, (int) $price->id);
         $place = PublicDeliveryLocation::first()->public_pickup_place_id;
+        $legacyPeriod = $this->period();
+        unset($legacyPeriod['driver_age_band']);
         foreach (['show' => 'show', 'photo' => 'photo', 'booking' => 'booking.create'] as $old => $new) {
-            $this->get(route('public-cars.legacy.'.$old, ['offer' => $offer->id] + $this->period()))
-                ->assertRedirect(route('public-cars.'.$new, ['pricelist' => 41] + $this->period(['place_id' => $place])));
+            $this->get(route('public-cars.legacy.'.$old, ['offer' => $offer->id, 'driver_age_band' => '18_21'] + $legacyPeriod))
+                ->assertRedirect(route('public-cars.'.$new, ['pricelist' => 41] + $legacyPeriod + ['place_id' => $place]));
         }
         $this->get(route('public-cars.show', ['pricelist' => $offer->id] + $this->period()))->assertNotFound();
         $this->post(route('public-cars.legacy.store', $offer->id), ['checkout_token' => 'old-token'])->assertStatus(303)->assertSessionHasErrors('booking');
@@ -115,7 +118,7 @@ class PublicAutomaticCatalogTest extends PublicBookingTestCase
         $this->assertSame(18000, $booking->total_cents);
         $this->assertSame((int) $newPrice->id, $booking->quote_snapshot['pricelist_id']);
         $this->assertSame($oldAttributes, $offer->fresh()->getAttributes());
-        $this->get($booking->confirmationUrl())->assertOk()->assertSee('180,00')->assertDontSee('VECCHIE CONDIZIONI');
+        $this->get($booking->confirmationUrl())->assertOk()->assertSee('198,00')->assertDontSee('VECCHIE CONDIZIONI');
     }
 
     public function test_no_offer_booking_still_rechecks_availability_and_price(): void

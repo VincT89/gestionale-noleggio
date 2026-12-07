@@ -71,7 +71,7 @@ class PublicCarSearchRequest extends FormRequest
             'transmission' => ['nullable', Rule::in(array_keys(Vehicle::TRANSMISSION_LABELS_IT))],
             'fuel_type' => ['nullable', Rule::in(array_keys(Vehicle::FUEL_TYPE_LABELS_IT))],
             'segment' => ['nullable', 'string', 'max:120'],
-            'driver_age_band' => ['nullable', Rule::in(array_keys(\App\Services\AmdRent\DriverAgePricing::BANDS))],
+            'driver_age_band' => ['nullable', Rule::in(array_keys($this->driverAgeBands()))],
             'exclude' => ['nullable', 'string', 'max:1000', 'regex:/^[1-9][0-9]*(?:,[1-9][0-9]*)*$/D'],
             'q' => ['nullable', 'string', 'max:100'],
             'sort' => ['nullable', Rule::in(['price_asc', 'price_desc'])],
@@ -112,6 +112,11 @@ class PublicCarSearchRequest extends FormRequest
                 $validator->errors()->add('return_at', 'Per periodi superiori a '.config('public_cars.max_rental_days').' giorni, contattaci per un preventivo.');
             }
         });
+    }
+
+    protected function driverAgeBands(): array
+    {
+        return \App\Services\AmdRent\DriverAgePricing::BANDS;
     }
 
     public function messages(): array

@@ -3,6 +3,10 @@
     $liveOptions = !empty($bookingOptions['extras']);
     $selectedExtras = $car['selected_extras'] ?? [];
     $extrasTotal = \App\Services\AmdRent\BookingOptions::total($selectedExtras);
+    $currentTerms = \App\Services\AmdRent\BookingPaymentPolicy::isService($car);
+    $customerTotal = \App\Services\AmdRent\BookingPaymentPolicy::customerTotal($car);
+    $online = isset($booking) ? $booking->online_due_cents : \App\Services\AmdRent\DeliveryQuotes::onlineDue($car);
+    $schedule = isset($booking) ? $booking->payment_schedule : \App\Services\AmdRent\BookingPaymentPolicy::pickupSchedule($car, $car['days'], $online);
 @endphp
 <h2 id="booking-summary-title">Il tuo noleggio</h2>
 @if(!isset($booking) && $car['has_photo'])<img class="amd-booking-car-photo" src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" width="360" height="200">@if($car['photo_is_reference'])<small>Immagine indicativa del modello</small>@endif @endif
@@ -43,23 +47,24 @@
     </dl>
 @endif
 <p class="amd-total-label">{{ ($requestDelivery ?? false) && empty($car['delivery_request_id']) ? 'Totale richiesto, IVA inclusa' : 'Totale concordato, IVA inclusa' }}</p>
-<strong class="amd-total" data-options-total>{{ $money($car['total_cents']) }}</strong><p><span data-options-daily>{{ $money($car['total_cents'] / max(1, $car['days'])) }} al giorno in media.</span>@if(!empty($car['delivery_destination'])) Consegna e ritiro inclusi.@endif</p>
+<strong class="amd-total" data-options-total>{{ $money($customerTotal) }}</strong><p><span data-options-daily>{{ $money($customerTotal / max(1, $car['days'])) }} al giorno in media.</span>@if(!empty($car['delivery_destination'])) Consegna e ritiro inclusi.@endif</p>
 <p>{{ $car['prices_include_vat'] ? 'IVA inclusa' : 'Importo di listino, IVA da verificare' }}</p>
 @include('public-cars.partials.driver-age-summary')
 @include('public-cars.partials.mileage-deposit-summary')
 @php
-    $online = isset($booking) ? $booking->online_due_cents : \App\Services\AmdRent\DeliveryQuotes::onlineDue($car);
-    $onlineMode = isset($booking) ? $booking->payment_method === 'stripe' : config('amd_rent.payment_mode') === 'stripe';
+    $onlineMode = $currentTerms || (isset($booking) ? $booking->payment_method === 'stripe' : config('amd_rent.payment_mode') === 'stripe');
     $hasOnline = $onlineMode && $online > 0;
 @endphp
 @if($hasOnline || ($liveOptions && $onlineMode))
     <div data-options-online-summary @unless($hasOnline) hidden @endunless>
         <dl class="amd-quote-lines">
-            <div><dt>Quota online{{ ($requestDelivery ?? false) ? ' prevista' : '' }}</dt><dd data-options-online>{{ $money($online) }}</dd></div>
-            <div><dt>Saldo previsto al ritiro</dt><dd data-options-balance>{{ $money(isset($booking) ? $booking->pickup_due_cents : $car['total_cents'] - $online) }}</dd></div>
+            @if($currentTerms)<div><dt>Noleggio e servizi presso il noleggiatore</dt><dd data-options-rental-total>{{ $money($car['total_cents']) }}</dd></div>@endif
+            <div><dt>{{ $currentTerms ? 'Servizio di prenotazione online (10%)' : 'Quota online' }}{{ ($requestDelivery ?? false) ? ' prevista' : '' }}</dt><dd data-options-online>{{ $money($online) }}</dd></div>
+            <div><dt>{{ $schedule['mode'] === 'periodic_30_days' ? 'Pagamenti presso il noleggiatore' : ($currentTerms ? 'Da pagare al ritiro' : 'Saldo previsto al ritiro') }}</dt><dd data-options-balance>@if($schedule['due_cents'] === null)Primo periodo al ritiro, successivi ogni 30 giorni o secondo accordi scritti.@else{{ $money($schedule['due_cents']) }}@endif</dd></div>
             @if(isset($booking))<div><dt>Versato online, al netto dei rimborsi</dt><dd>{{ $money($booking->online_paid_cents - $booking->refunded_cents) }}</dd></div>@endif
         </dl>
         <p class="amd-booking-payment">La cauzione si gestisce a parte con il noleggiatore.</p>
+        @include('public-cars.partials.payment-description')
     </div>
 @endif
 @if(!$hasOnline || $liveOptions)

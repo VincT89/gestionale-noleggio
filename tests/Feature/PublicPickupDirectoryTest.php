@@ -75,9 +75,10 @@ class PublicPickupDirectoryTest extends PublicBookingTestCase
         $period = $this->period(['city' => 'Bari']);
         $this->get(route('public-cars.index', $period))->assertOk()
             ->assertViewHas('results', fn ($rows) => $rows->sole()['place_id'] === $servedPlace->id);
-        $bookingUrl = route('public-cars.booking.create', ['pricelist' => 1] + $period);
-        $this->get(route('public-cars.show', ['pricelist' => 1] + $period))->assertOk()
-            ->assertViewHas('car', fn ($car) => $car['place_id'] === $servedPlace->id)->assertSee($bookingUrl);
+        $detail = $this->get(route('public-cars.show', ['pricelist' => 1] + $period))->assertOk()
+            ->assertViewHas('car', fn ($car) => $car['place_id'] === $servedPlace->id);
+        $bookingUrl = route('public-cars.booking.create', ['pricelist' => 1] + $detail->viewData('filters'));
+        $detail->assertSee($bookingUrl);
         $this->get($bookingUrl)->assertOk()->assertViewHas('car', fn ($car) => $car['place_id'] === $servedPlace->id)
             ->assertViewHas('filters', fn ($filters) => $filters['place_id'] === $servedPlace->id)
             ->assertViewHas('browseFilters', fn ($filters) => $filters['city'] === 'Bari' && !isset($filters['place_id']));

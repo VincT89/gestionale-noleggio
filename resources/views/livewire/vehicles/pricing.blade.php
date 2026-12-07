@@ -184,9 +184,13 @@
                     @if(auth()->user()->hasRole('admin'))
                         <div class="flex flex-wrap gap-2 mt-2 mb-2" role="group" aria-label="Chilometraggio incluso">
                             <button type="button" wire:click="setMileageMode('100')" @disabled(!$this->canEdit) aria-pressed="{{ $km_included_per_day === 100 ? 'true' : 'false' }}" class="rounded border px-3 py-2 {{ $km_included_per_day === 100 ? 'bg-slate-800 text-white' : '' }}">100 km/giorno</button>
-                            <button type="button" wire:click="setMileageMode('unlimited')" @disabled(!$this->canEdit) aria-pressed="{{ $km_included_per_day === null ? 'true' : 'false' }}" class="rounded border px-3 py-2 {{ $km_included_per_day === null ? 'bg-slate-800 text-white' : '' }}">Illimitati</button>
+                            <button type="button" wire:click="setMileageMode('unlimited')" @disabled(!$this->canEdit) aria-pressed="{{ $km_included_per_day === null ? 'true' : 'false' }}" class="rounded border px-3 py-2 {{ $km_included_per_day === null ? 'bg-slate-800 text-white' : '' }}">Formula libera, senza limite giornaliero</button>
                         </div>
-                        <p class="text-sm app-muted">Condizione attuale: <strong>{{ $km_included_per_day === null ? 'chilometri illimitati' : $km_included_per_day.' km al giorno' }}</strong>. Puoi indicare qui sotto un diverso limite giornaliero previsto dall’offerta.</p>
+                        <p class="text-sm app-muted">Per AMD Rent scegli 100 km al giorno oppure la formula libera senza limite giornaliero. <strong>Entrambe prevedono un massimo di 2.600 km mensili.</strong> I chilometri eccedenti si pagano in sede al rientro, al costo indicato sotto.</p>
+                        <p class="text-sm app-muted mt-2">Condizione attuale: <strong>{{ $km_included_per_day === null ? 'formula libera, senza limite giornaliero' : $km_included_per_day.' km al giorno' }}</strong>. Lascia il campo vuoto per la formula libera.</p>
+                        @if($km_included_per_day !== null && $km_included_per_day !== 100)
+                            <p class="rounded border p-3 mt-2" role="status">Il valore attuale di {{ $km_included_per_day }} km al giorno è da verificare: per rendere prenotabile questa offerta su AMD Rent scegli 100 km al giorno oppure la formula libera, poi salva e pubblica il listino. Il valore esistente viene conservato finché non lo modifichi.</p>
+                        @endif
                     @endif
                     <input type="number" min="0" wire:model.lazy="km_included_per_day" @disabled(!$this->canEdit)
                            class="mt-1 w-full rounded border-gray-300 dark:bg-gray-900 dark:border-gray-700">
@@ -195,7 +199,11 @@
 
                 <div>
                     <label class="block text-sm font-medium">Costo km extra (€)</label>
-                    <p class="text-sm app-muted">Prezzo per ogni chilometro oltre il totale incluso. Si paga in sede al rientro. Non si applica ai chilometri illimitati.</p>
+                    @if(auth()->user()->hasRole('admin'))
+                        <p class="text-sm app-muted">Prezzo per ogni chilometro oltre i limiti inclusi, sia con 100 km al giorno sia con la formula libera. Entrambe prevedono un massimo di 2.600 km mensili. Si paga in sede al rientro.</p>
+                    @else
+                        <p class="text-sm app-muted">Prezzo per ogni chilometro oltre il totale incluso. Si paga in sede al rientro. Non si applica ai chilometri illimitati.</p>
+                    @endif
                     <input type="number" step="0.01" min="0" wire:model.lazy="extra_km_eur" @disabled(!$this->canEdit)
                            class="mt-1 w-full rounded border-gray-300 dark:bg-gray-900 dark:border-gray-700" placeholder="es. 0.20">
                     @error('extra_km_eur')<p class="text-sm text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>@enderror
@@ -203,7 +211,7 @@
 
                 <div>
                     <label class="block text-sm font-medium">Cauzione (€)</label>
-                    <p class="text-sm app-muted">Paga in sede. Garanzia separata dal prezzo del noleggio e dall’acconto online.</p>
+                    <p class="text-sm app-muted">Paga in sede. Garanzia separata dal prezzo del noleggio e @if(auth()->user()->hasRole('admin'))dal servizio di prenotazione online.@else dall’acconto online.@endif</p>
                     <input type="number" step="0.01" min="0" wire:model.lazy="deposit_eur" @disabled(!$this->canEdit)
                            class="mt-1 w-full rounded border-gray-300 dark:bg-gray-900 dark:border-gray-700" placeholder="facoltativo">
                     @error('deposit_eur')<p class="text-sm text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>@enderror
@@ -241,6 +249,23 @@
                 <fieldset class="mt-6 border-t pt-5">
                     <legend class="font-semibold text-lg">Supplementi per età del conducente</legend>
                     <p class="text-sm app-muted mb-4">Età alla data del ritiro. Attiva il supplemento per la fascia desiderata e indica l’importo in euro. Con la casella disattivata non si aggiunge alcun costo. Il supplemento viene mostrato separatamente al cliente.</p>
+                    @if($pricelist && \App\Services\AmdRent\DriverAgePricing::requiresTariffReview($pricelist))
+                        <div class="rounded border p-4 mb-4" role="status">
+                            <p class="font-semibold">Controlla i supplementi delle nuove fasce prima di pubblicare su AMD Rent.</p>
+                            <p class="text-sm mt-2">Gli importi precedenti non vengono spostati automaticamente. Imposta i costi per 21 anni, 22–23 anni e 24 anni o più; lascia disattivate le fasce senza supplemento.</p>
+                            @foreach(\App\Services\AmdRent\DriverAgePricing::LEGACY_BANDS as $legacyBand => $legacyLabel)
+                                @if(isset($pricelist->driver_age_supplements[$legacyBand]))
+                                    @php($legacyRule = $pricelist->driver_age_supplements[$legacyBand])
+                                    <p class="text-sm mt-1">Importo precedente, {{ $legacyLabel }}: {{ number_format($legacyRule['amount_cents'] / 100, 2, ',', '.') }} € {{ ($legacyRule['unit'] ?? 'rental') === 'day' ? 'al giorno' : 'per noleggio' }}.</p>
+                                @endif
+                            @endforeach
+                        </div>
+                    @endif
+                    @if(!$vehicle->product?->minimumPublicDriverAge())
+                        <p class="rounded border p-4 mb-4">Categoria AMD Rent da definire: scegli Standard, SUV oppure Luxury / speciali in <a class="underline" href="{{ route('fleet-products.index') }}">Segmenti della flotta</a> e associa questa auto al segmento corretto.</p>
+                    @else
+                        <p class="text-sm app-muted mb-4">Categoria AMD Rent: {{ \App\Models\VehicleProduct::PUBLIC_RENTAL_CATEGORIES[$vehicle->product->public_rental_category] }}. Patente da almeno 12 mesi, da verificare prima della consegna.</p>
+                    @endif
                     <div class="grid sm:grid-cols-2 gap-5">
                         @foreach(\App\Services\AmdRent\DriverAgePricing::BANDS as $band => $bandLabel)
                             <div class="rounded border p-4" wire:key="driver-age-{{ $band }}">

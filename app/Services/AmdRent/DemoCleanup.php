@@ -54,8 +54,11 @@ final class DemoCleanup
         $vehicles = $this->marked('vehicles', 'notes', DemoFleet::marker($renter, 'vehicle', ''));
         foreach ($vehicles as $vehicle) {
             $source = substr((string) $vehicle['notes'], strlen(DemoFleet::marker($renter, 'vehicle', '')));
+            $readyVehicle = in_array($source, ['ready-v1-standard', 'ready-v1-suv', 'ready-v1-luxury'], true)
+                || preg_match('/^ready-v1-(?:standard|suv|luxury)-(?:0[1-9]|10)$/D', $source);
             $plate = ctype_digit($source) && (int) $source > 0 ? DemoFleet::plate($renter, (int) $source)
-                : (preg_match('/^insurance-preview-[1-9][0-9]*$/D', $source) ? 'DEMO'.strtoupper(substr(hash('sha256', $vehicle['notes']), 0, 12)) : null);
+                : (($readyVehicle || preg_match('/^insurance-preview-[1-9][0-9]*$/D', $source))
+                    ? 'DEMO'.strtoupper(substr(hash('sha256', $vehicle['notes']), 0, 12)) : null);
             if ($plate === null || $vehicle['plate'] !== $plate || !empty($vehicle['vin'])) {
                 $plan['errors'][] = 'Auto '.$vehicle['id'].': targa, VIN o contrassegno non corrispondono alla copia demo.';
             }
@@ -65,7 +68,17 @@ final class DemoCleanup
             $rows = $this->marked($table, $column, DemoFleet::marker($renter, $kind, ''));
             foreach ($rows as $row) {
                 $suffix = substr((string) $row[$column], strlen(DemoFleet::marker($renter, $kind, '')));
-                if (($kind === 'location' && (!ctype_digit($suffix) || (int) $suffix < 1 || (int) $row['organization_id'] !== $renter))
+                $readyLocation = false;
+                if ($kind === 'location' && str_starts_with($suffix, "ready-v1-bari\n")) {
+                    try {
+                        /** Synthetic fixtures have no source location ID; their exact namespace and versioned manifest establish provenance. */
+                        DemoReadyFleet::manifest((string) $row[$column], $renter);
+                        $readyLocation = true;
+                    } catch (Throwable) {
+                        $readyLocation = false;
+                    }
+                }
+                if (($kind === 'location' && ((!$readyLocation && (!ctype_digit($suffix) || (int) $suffix < 1)) || (int) $row['organization_id'] !== $renter))
                     || ($kind === 'product' && !preg_match('/^[a-f0-9]{64}$/D', $suffix))) {
                     $plan['errors'][] = $table.' #'.$row['id'].': contrassegno o appartenenza da verificare.';
                 }

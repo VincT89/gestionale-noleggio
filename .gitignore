@@ -3,6 +3,21 @@
 .env
 .env.backup
 .env.production
+.env.*
+!.env.example
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite-*
+*.dump
+/backup/
+/backups/
+/uploads/
+/public/uploads/
+# I PDF sorgente e gli allegati non sono asset di distribuzione; le pagine legali generate sono PNG versionati.
+*.pdf
+*.docx
+*.xlsx
 .phpactor.json
 .phpunit.result.cache
 /.fleet

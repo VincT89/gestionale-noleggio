@@ -16,9 +16,9 @@
     /** @var float|null $final_amount */
     /** @var bool|null $render_signatures */
 
-    // ✅ Condizioni da config/rental.php (nuovo formato “sezioni”)
-    // NB: se non esiste, rimane array vuoto e usiamo fallback su $clauses.
-    $rentalConfigClauses = config('rental.clauses', []);
+    /** Historical snapshots keep their existing clauses; new snapshots carry immutable image appendices. */
+    $hasLegalDocumentSnapshot = !empty($legal_documents_snapshot);
+    $rentalConfigClauses = config($hasLegalDocumentSnapshot ? 'rental.clauses' : 'rental.legacy_clauses', []);
     $rentalClauseSections = $rentalConfigClauses['sections'] ?? [];
 
     /**
@@ -134,15 +134,16 @@
      */
     $daysText = trim((string)($pricing['days'] ?? ''));
 
-    /**
-     * Chilometraggio incluso:
-     * - contratto vuoto => vuoto
-     * - contratto reale => logica esistente
-     */
+    /** Monthly terms have no agreed proportional allowance; historical snapshots keep their original totals. */
     $includedKmText = '';
 
     if (!$isBlankEmergencyContract) {
-        if (is_null($pricing['km_daily_limit'] ?? null)) {
+        if (\App\Services\AmdRent\MileageTerms::isCurrent($pricing)) {
+            $includedKmText = \App\Services\AmdRent\MileageTerms::description(['km_per_day' => $pricing['km_daily_limit'] ?? null]);
+            if (isset($pricing['extra_km_rate'])) {
+                $includedKmText .= ' Chilometri eccedenti: ' . $pricing['extra_km_rate'] . ' €/km.';
+            }
+        } elseif (is_null($pricing['km_daily_limit'] ?? null)) {
             $includedKmText = 'Illimitato.';
         } else {
             $includedKmText =
@@ -482,7 +483,7 @@
                 </tr>
                 <tr>
                     <th>Supplemento</th>
-                    <td>€ {{ number_format(($pricing_totals['second_driver_cents'] ?? 0) / 100, 2, ',', '.') }}</td>
+                    <td>@if(\App\Services\AmdRent\BookingOptions::hasSecondDriver($amd_rent_options ?? []))Compreso negli extra prenotati: importo nel riepilogo costi.@else € {{ number_format(($pricing_totals['second_driver_cents'] ?? 0) / 100, 2, ',', '.') }}@endif</td>
                 </tr>
             </table>
         </div>
@@ -759,6 +760,9 @@
         </div>
     @endif
 
+    @if($hasLegalDocumentSnapshot)
+        @include('pdfs.partials.legal-documents', ['legalDocumentsSnapshot' => $legal_documents_snapshot, 'legalDocumentsContext' => 'contract'])
+    @else
     {{-- NEW — PAGE BREAK PRIMA DELLE CLAUSOLE --}}
     <div class="page-break"></div>
 
@@ -786,6 +790,8 @@
             @endforeach
         @endif
     </div>
+
+    @endif
 
     {{-- NEW — FIRME SOLO ALLA FINE --}}
     <div class="row">

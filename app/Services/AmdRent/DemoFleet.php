@@ -117,9 +117,18 @@ class DemoFleet
                 } elseif (DB::table('vehicle_products')->where('name_key', mb_strtolower($name))->exists()) {
                     $plan['errors'][] = "La categoria {$name} esiste già: nessuna categoria esistente verrà modificata.";
                 }
+                /** Copy only an explicit source classification; a legacy segment label cannot establish rental eligibility. */
+                $publicCategory = $source->product?->public_rental_category;
+                if (isset($plan['products'][$key]) && $plan['products'][$key]['public_rental_category'] !== $publicCategory) {
+                    $plan['errors'][] = "Il segmento {$name} ha categorie pubbliche diverse nelle origini: verificare la classificazione prima della copia.";
+                }
                 $plan['products'][$key] = ['name' => $name, 'name_key' => mb_strtolower($name),
+                    'public_rental_category' => $publicCategory,
                     'description' => self::marker($renterId, 'product', $key)];
                 $row['product_key'] = $key;
+                if ($publicCategory === null) {
+                    $plan['warnings'][] = "Auto {$source->id}: categoria pubblica non indicata; la copia richiede la classificazione Admin prima di comparire nel portale.";
+                }
             } else {
                 $plan['warnings'][] = "Auto {$source->id}: categoria assente, la copia non avrà un segmento selezionabile.";
             }

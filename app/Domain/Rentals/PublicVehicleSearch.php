@@ -80,15 +80,28 @@ class PublicVehicleSearch
         $commissionBps = \App\Services\AmdRent\Commission::currentBps();
 
         foreach ($available as $pricelist) {
+            $agreedQuote = $filters['agreed_quote'] ?? null;
+            if (!$agreedQuote) {
+                $eligibility = \App\Services\AmdRent\DriverAgePricing::eligibility($pricelist, $filters['driver_age_band'] ?? null);
+                if (!$eligibility['eligible'] || ($pricelist->km_included_per_day !== null && $pricelist->km_included_per_day !== 100)
+                    || $pricelist->extra_km_cents === null) continue;
+            }
             $quote = $this->pricing->quote($pricelist, $start, $end);
             $delivery = $deliveries->get($pricelist->renter_org_id);
             if (DemoMap::isDelivery($delivery) && !DemoMap::isVehicle($pricelist->vehicle, $pricelist->renter_org_id)) continue;
             $fee = $point ? (int) ($filters['approved_delivery_fee_cents'] ?? $delivery->custom_delivery_fee_cents) : 0;
             if ($quote['total'] < 0) continue;
             $result = $this->present($pricelist, $quote, $deliveries->get($pricelist->renter_org_id));
-            $result = app(\App\Services\AmdRent\DriverAgePricing::class)->apply($result, $pricelist, $filters['driver_age_band'] ?? null);
+            if ($agreedQuote) {
+                $result['driver_age_policy'] = $agreedQuote['driver_age_policy'] ?? 'legacy';
+                $result['vehicle_rental_total_cents'] = $result['total_cents'];
+                $result = \App\Services\AmdRent\DriverAgePricing::retainAgreed($result, $agreedQuote);
+            } else {
+                $result = app(\App\Services\AmdRent\DriverAgePricing::class)->apply($result, $pricelist, $filters['driver_age_band'] ?? null);
+            }
             $result['commission_bps'] = $commissionBps;
-            $result['customer_deposit_bps'] = \App\Services\AmdRent\CustomerDeposit::currentBps();
+            $result = \App\Services\AmdRent\BookingPaymentPolicy::current($result);
+            $result = \App\Services\AmdRent\MileageTerms::current($result);
             if ($point) {
                 $result += ['delivery_destination' => $point, 'delivery_distance_km' => $delivery->distance_km,
                     'delivery_origin_name' => $delivery->origin->name,
@@ -96,7 +109,7 @@ class PublicVehicleSearch
                 $result['total_cents'] += $fee;
                 if ($returnPoint) $result['return_destination'] = $returnPoint;
             }
-            if ($budget !== null && $result['total_cents'] > $budget) continue;
+            if ($budget !== null && \App\Services\AmdRent\BookingPaymentPolicy::customerTotal($result) > $budget) continue;
             $results->push($result);
         }
 
@@ -136,7 +149,7 @@ class PublicVehicleSearch
     private function sortByPrice(Collection $results, string $sort): Collection
     {
         return $results->sort(function (array $a, array $b) use ($sort) {
-            $comparison = $a['total_cents'] <=> $b['total_cents'];
+            $comparison = \App\Services\AmdRent\BookingPaymentPolicy::customerTotal($a) <=> \App\Services\AmdRent\BookingPaymentPolicy::customerTotal($b);
             if ($sort === 'price_desc') {
                 $comparison *= -1;
             }
@@ -173,7 +186,7 @@ class PublicVehicleSearch
             'days' => (int) $quote['days'],
             'deposit_cents' => (int) $quote['deposit'],
             'km_per_day' => $pricelist->km_included_per_day,
-            'extra_km_cents' => (int) $pricelist->extra_km_cents,
+            'extra_km_cents' => $pricelist->extra_km_cents === null ? null : (int) $pricelist->extra_km_cents,
             'prices_include_vat' => true,
             'place_id' => (int) $delivery->public_pickup_place_id,
             'pickup_location_id' => (int) $delivery->location_id,

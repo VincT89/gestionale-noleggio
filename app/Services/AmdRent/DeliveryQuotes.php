@@ -42,6 +42,15 @@ class DeliveryQuotes
         } else {
             unset($result['customer_deposit_bps']);
         }
+        /** A new search result must not convert an older delivery agreement into an additional service fee. */
+        if (isset($context['car']['customer_payment_policy'])) {
+            $result['customer_payment_policy'] = $context['car']['customer_payment_policy'];
+        } else {
+            unset($result['customer_payment_policy']);
+        }
+        $result = MileageTerms::withAgreed($result, $context['car']);
+        if (isset($context['car']['legal_documents'])) $result['legal_documents'] = $context['car']['legal_documents'];
+        else unset($result['legal_documents']);
         $result = BookingOptions::withAgreedOptions($result, $context['car']);
         if ($result['total_cents'] > 9999999999) {
             throw ValidationException::withMessages(['booking' => 'Il totale della proposta supera l’importo massimo gestibile. Contatta il noleggiatore.']);
@@ -58,6 +67,7 @@ class DeliveryQuotes
 
     public static function onlineDue(array $car): int
     {
+        if (BookingPaymentPolicy::isService($car)) return BookingPaymentPolicy::serviceFeeCents($car);
         if (isset($car['customer_deposit_bps'])) {
             return intdiv(BookingOptions::paymentBase($car, 'depositable') * $car['customer_deposit_bps'] + 5000, 10000);
         }

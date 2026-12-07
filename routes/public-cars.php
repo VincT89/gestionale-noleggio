@@ -13,6 +13,7 @@ Route::group(['domain' => $publicDomain, 'middleware' => 'public.customer:option
     Route::prefix($publicDomain ? '' : 'cerca-auto')->group(function () {
         Route::get('/privacy', [\App\Http\Controllers\PublicLegalController::class, 'privacy'])->name('public-site.privacy');
         Route::get('/cookie', [\App\Http\Controllers\PublicLegalController::class, 'cookies'])->name('public-site.cookies');
+        Route::get('/condizioni-di-noleggio/{version?}', [\App\Http\Controllers\PublicLegalController::class, 'rentalConditions'])->where('version', '[a-f0-9]{64}')->name('public-site.rental-conditions');
     });
     Route::post('/amd-rent/stripe/webhook', [\App\Http\Controllers\StripeBookingController::class, 'webhook'])->name('amd-rent.stripe.webhook');
     Route::post('/prenotazione/{reference}/paga', [\App\Http\Controllers\StripeBookingController::class, 'resume'])->middleware(['signed', 'throttle:10,1,public-payment-'])->name('public-bookings.pay');

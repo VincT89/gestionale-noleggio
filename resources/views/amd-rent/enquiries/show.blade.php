@@ -13,12 +13,17 @@
     $deliveryTotal = $case->booking?->total_cents ?? ($case->status === 'quoted'
         ? \App\Services\AmdRent\DeliveryQuotes::proposedTotal($requestedCar, $case->delivery_fee_cents)
         : $requestedCar['total_cents']);
+    $customerQuote = array_replace($case->booking?->quote_snapshot ?? $requestedCar, ['total_cents' => $deliveryTotal]);
+    $customerTotal = \App\Services\AmdRent\BookingPaymentPolicy::customerTotal($customerQuote);
     $deliveryTotalLabel = $case->booking ? 'Totale prenotato dal cliente'
         : ($case->status === 'quoted' ? 'Totale della proposta al cliente' : 'Totale richiesto dal cliente');
 @endphp
-<p>{{ $deliveryTotalLabel }}: <strong>{{ $money($deliveryTotal) }}</strong>.
+<p>{{ $deliveryTotalLabel }}: <strong>{{ $money($customerTotal) }}</strong>.
 @if(isset($case->booking_context['car']['commission_bps'])) Commissione AMD Rent su noleggio, consegna ed extra commissionabili: <strong>{{ \App\Services\AmdRent\Commission::label($case->booking_context['car']['commission_bps']) }}</strong>.
 @else Questa richiesta mantiene il precedente calcolo delle commissioni. @endif</p>
+@if(\App\Services\AmdRent\BookingPaymentPolicy::isService($customerQuote))
+<p>Noleggio e servizi presso il noleggiatore: <strong>{{ $money($deliveryTotal) }}</strong>. Servizio di prenotazione online (10%): <strong>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::serviceFeeCents($customerQuote)) }}</strong>.</p>
+@endif
 @include('public-cars.partials.agreed-options', ['terms' => $case->booking?->quote_snapshot ?? $requestedCar])
 @if(!$case->booking && !empty($requestedCar['selected_extras']))
     <p>Prima di confermare la consegna verifica la disponibilità degli extra richiesti.</p>

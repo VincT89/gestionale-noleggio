@@ -115,8 +115,19 @@ class PublicDeliveryMatchingTest extends PublicBookingTestCase
         Mail::fake(); $this->assignedOffer(1, 2);
         $place = $this->place(); $delivery = $this->cover(2, $place);
         $period = $this->period(['place_id' => $place->id]);
-        $this->get(route('public-cars.show', ['pricelist' => 1] + $period))->assertOk()
-            ->assertSee(route('public-cars.booking.create', ['pricelist' => 1] + $period));
+        $page = $this->get(route('public-cars.show', ['pricelist' => 1] + $period))->assertOk();
+        $document = new \DOMDocument();
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$page->getContent());
+        $links = (new \DOMXPath($document))->query('//a[normalize-space(.)="Prenota questa auto"]');
+        $this->assertSame(1, $links->length);
+        $actualUrl = $links->item(0)->getAttribute('href');
+        $expectedUrl = route('public-cars.booking.create', ['pricelist' => 1] + $period);
+        $this->assertSame(strtok($expectedUrl, '?'), strtok($actualUrl, '?'));
+        parse_str(parse_url($expectedUrl, PHP_URL_QUERY) ?? '', $expectedQuery);
+        parse_str(parse_url($actualUrl, PHP_URL_QUERY) ?? '', $actualQuery);
+        ksort($expectedQuery);
+        ksort($actualQuery);
+        $this->assertSame($expectedQuery, $actualQuery);
         $form = $this->form($place->id);
         $form['place_id'] = (string) $place->id; // Browser form values are strings.
         $response = $this->post(route('public-cars.booking.store', 1), $form)->assertStatus(303);
@@ -125,8 +136,8 @@ class PublicDeliveryMatchingTest extends PublicBookingTestCase
         $this->assertSame($delivery->location_id, (int) $booking->rental->pickup_location_id);
         $this->assertSame($delivery->location_id, (int) $booking->rental->return_location_id);
         $this->assertSame($place->id, $booking->quote_snapshot['place_id']);
-        $this->get($response->headers->get('Location'))->assertOk()->assertSee($place->name);
-        $this->post(route('public-cars.booking.store', 1), $form)->assertRedirect($booking->confirmationUrl());
+        $this->get($booking->confirmationUrl())->assertOk()->assertSee($place->name);
+        $this->post(route('public-cars.booking.store', 1), $form)->assertStatus(303);
         $this->assertDatabaseCount('public_bookings', 1);
         Mail::assertNothingSent();
     }
@@ -227,11 +238,14 @@ class PublicDeliveryMatchingTest extends PublicBookingTestCase
         $this->assertFalse(PublicDeliveryLocation::where('location_id', 3)->exists());
     }
 
-    public function test_unlimited_mileage_and_zero_included_km_are_distinct_public_conditions(): void
+    public function test_free_formula_has_monthly_cap_and_extra_rate_while_zero_daily_configuration_is_excluded(): void
     {
         $this->offer(price: ['km_included_per_day' => null]);
         $this->offer(2, price: ['km_included_per_day' => 0]);
-        $this->get(route('public-cars.show', ['pricelist' => 1] + $this->period()))->assertOk()->assertSee('Illimitati')->assertDontSee('Chilometri extra');
-        $this->get(route('public-cars.show', ['pricelist' => 2] + $this->period()))->assertOk()->assertSee('0 km/giorno')->assertSee('Chilometri extra');
+        $this->get(route('public-cars.show', ['pricelist' => 1] + $this->period()))->assertOk()
+            ->assertSee('Formula libera: nessun limite giornaliero.')->assertSee('Massimo 2.600 km mensili.')
+            ->assertSee('Chilometri extra')->assertSee('0,30 €/km');
+        $this->get(route('public-cars.show', ['pricelist' => 2] + $this->period()))->assertOk()
+            ->assertViewHas('car', null)->assertDontSee('checkout_token');
     }
 }

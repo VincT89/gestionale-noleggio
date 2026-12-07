@@ -17,7 +17,8 @@ class PublicBookingService
     {
         $fields = ['id', 'vehicle_id', 'supplier_id', 'title', 'organization', 'location', 'city', 'address', 'description', 'total_cents',
             'days', 'deposit_cents', 'km_per_day', 'extra_km_cents', 'prices_include_vat', 'place_id', 'pickup_location_id',
-            'custom_delivery_enabled', 'delivery_request_id', 'delivery_fee_cents', 'commission_bps', 'customer_deposit_bps', 'delivery_commission_bps', 'delivery_address', 'delivery_revision', 'return_address'];
+            'custom_delivery_enabled', 'delivery_request_id', 'delivery_fee_cents', 'commission_bps', 'customer_deposit_bps', 'delivery_commission_bps', 'delivery_address', 'delivery_revision', 'return_address',
+            'customer_payment_policy', 'mileage_policy', 'monthly_km_limit', 'driver_age_policy', 'minimum_driver_age', 'rental_category'];
         $values = array_intersect_key($car, array_flip($fields));
         // Invalidate checkouts issued before inclusive delivery pricing and the single commission.
         $values['pricing_version'] = 'segments-inclusive-v1';
@@ -54,6 +55,7 @@ class PublicBookingService
                 [$deliveryRequest, $attempts] = app(\App\Services\AmdRent\DeliveryBookingRecovery::class)->lockRequest($intent['delivery_request_id']);
                 if ($deliveryRequest->public_booking_id) return $deliveryRequest->booking;
                 $searchPeriod['approved_delivery_fee_cents'] = $deliveryRequest->delivery_fee_cents;
+                $searchPeriod['agreed_quote'] = $deliveryRequest->booking_context['car'];
                 if (!empty($deliveryRequest->booking_context['return_destination'])) {
                     $searchPeriod['return_point'] = $deliveryRequest->booking_context['return_destination'];
                     $searchPeriod['request_custom_return'] = 1;
@@ -68,6 +70,20 @@ class PublicBookingService
             }
             if (!$deliveryRequest) {
                 $car = $this->options->apply($car, $intent);
+            }
+            if (\App\Services\AmdRent\BookingPaymentPolicy::isService($car) && !$stripe) {
+                throw ValidationException::withMessages(['booking' => 'Il pagamento online non è disponibile al momento. Riprova prima di confermare la prenotazione.']);
+            }
+            $agreedLegal = $deliveryRequest?->booking_context['car']['legal_documents'] ?? null;
+            if ($agreedLegal) {
+                $car['legal_documents'] = $agreedLegal;
+            } elseif (\App\Services\AmdRent\BookingPaymentPolicy::isService($car)) {
+                $documents = app(\App\Services\LegalDocuments::class);
+                if (($intent['legal_documents_version'] ?? null) !== $documents->currentBookingVersion()
+                    || empty($intent['accept_conditions'])) {
+                    throw ValidationException::withMessages(['accept_conditions' => 'Leggi e accetta le condizioni di noleggio aggiornate prima di confermare.']);
+                }
+                $car['legal_documents'] = $documents->bookingSnapshot();
             }
             $channel = $stripe ? 'amd_rent' : null;
             $onlineDue = $stripe ? \App\Services\AmdRent\DeliveryQuotes::onlineDue($car) : 0;
@@ -113,7 +129,12 @@ class PublicBookingService
                     'km_daily_limit' => $car['km_per_day'], 'extra_km_cents' => $car['extra_km_cents'],
                     'deposit_cents' => $car['deposit_cents'],
                     'second_driver_daily_cents' => BookingOptions::hasSecondDriver($agreedOptions) ? 0 : (int) ($pricelist->second_driver_daily_cents ?? 0),
+                    'second_driver_pricing_policy' => \App\Services\AmdRent\BookingPaymentPolicy::isService($car)
+                        ? \App\Services\AmdRent\AdditionalDriverPricing::CURRENT : null,
+                    'mileage_policy' => $car['mileage_policy'] ?? null,
+                    'monthly_km_limit' => $car['monthly_km_limit'] ?? null,
                 ] + ($agreedOptions ? ['amd_rent_options' => $agreedOptions] : [])
+                  + (!empty($car['legal_documents']) ? ['legal_documents' => app(\App\Services\LegalDocuments::class)->contractSnapshot($car['legal_documents'])] : [])
                   + (!empty($car['return_address']) ? ['return_address' => $car['return_address']] : [])
                   + (!empty($car['return_destination']) ? ['return_destination' => $car['return_destination']] : []),
             ]);

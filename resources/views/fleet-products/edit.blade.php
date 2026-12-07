@@ -42,7 +42,7 @@
         <section class="app-surface rounded border p-4 space-y-4" aria-labelledby="candidates-title">
             <h2 id="candidates-title" class="text-lg font-semibold">Associa auto della flotta</h2>
             <p class="text-sm">Cerca il modello o la targa e seleziona le auto da aggiungere. Qui compaiono solo le auto senza segmento; l’associazione a un altro segmento va prima rimossa.</p>
-            <p class="text-sm">Le auto senza segmento compaiono singolarmente sul sito. La ricerca usa i luoghi di consegna, i listini attivi e la disponibilità nelle date richieste. Non serve pubblicare un’offerta separata.</p>
+            <p class="text-sm">Per rendere le auto prenotabili su AMD Rent, associale a un segmento e scegli la categoria Standard, SUV oppure Luxury / speciali. La ricerca usa i luoghi di consegna, i listini attivi e la disponibilità nelle date richieste.</p>
             <form method="get" action="{{ route('fleet-products.edit', $product) }}" class="flex flex-wrap items-end gap-3">
                 <input type="hidden" name="members_q" value="{{ $membersQuery }}">
                 <div class="w-full min-w-0 sm:flex-1 sm:w-auto"><label for="candidate-search" class="block text-sm font-medium mb-1">Cerca auto da associare</label><input id="candidate-search" type="search" name="q" value="{{ $query }}" maxlength="120" placeholder="Targa, marca o modello" class="app-field w-full rounded border"></div>

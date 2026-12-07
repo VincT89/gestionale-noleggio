@@ -47,6 +47,11 @@ class PublicEnquiryController extends Controller
         if ($car && !empty($intent['return_destination'])) $car['return_destination'] = $intent['return_destination'];
         app(PublicBookingService::class)->assertQuote($intent, $car);
         $car['booking_details'] = $intent['booking_details'] ?? [];
+        if (($intent['legal_documents_version'] ?? null) !== app(\App\Services\LegalDocuments::class)->currentBookingVersion()
+            || empty($intent['accept_conditions'])) {
+            throw ValidationException::withMessages(['accept_conditions' => 'Leggi e accetta le condizioni di noleggio aggiornate.']);
+        }
+        $car['legal_documents'] = app(\App\Services\LegalDocuments::class)->bookingSnapshot();
         $car = app(BookingOptions::class)->apply($car, $intent);
         abort_unless($car['custom_delivery_enabled'], 422, 'Il noleggiatore non accetta richieste di consegna personalizzata per questo luogo.');
         $case = AmdRentEnquiry::firstOrCreate(['request_hash' => $hash], [
@@ -87,6 +92,7 @@ class PublicEnquiryController extends Controller
         $context = $case->booking_context;
         $segment = \App\Models\VehicleProduct::find($context['car']['product_id'] ?? null);
         $filters = $context['period'];
+        if (isset(\App\Services\AmdRent\DriverAgePricing::LEGACY_BANDS[$filters['driver_age_band'] ?? ''])) unset($filters['driver_age_band']);
         if ($segment) $filters['segment'] = $segment->name;
         $filters['exclude'] = implode(',', array_unique(array_filter([
             ...explode(',', $context['excluded_offers'] ?? ''), (string) $context['pricelist'],
@@ -113,11 +119,13 @@ class PublicEnquiryController extends Controller
         if (!empty($context['delivery_destination'])) $searchPeriod += ['request_delivery' => 1, 'delivery_point' => $context['delivery_destination']];
         if (!empty($context['return_destination'])) $searchPeriod += ['request_custom_return' => 1, 'return_point' => $context['return_destination']];
         $searchPeriod['approved_delivery_fee_cents'] = $case->delivery_fee_cents;
+        $searchPeriod['agreed_quote'] = $context['car'];
         $car = $search->search(VehiclePricelist::forPublicRental()->whereKey($context['pricelist']), $searchPeriod)->first();
         if (!$car) throw ValidationException::withMessages(['booking' => 'L’auto non è più disponibile. Contatta il noleggiatore per una nuova proposta.']);
         $car = app(DeliveryQuotes::class)->apply($car, $case);
         $intent = ['nonce' => (string) Str::uuid(), 'source' => 'pricelist', 'pricelist' => $context['pricelist'], 'period' => $context['period'],
             'preview' => false, 'delivery_request_id' => $case->id, 'fingerprint' => PublicBookingService::fingerprint($car), 'expires_at' => now()->addMinutes(30)->timestamp];
+        if (!empty($context['car']['legal_documents'])) $intent['legal_documents_version'] = $context['car']['legal_documents']['version'];
         if (!empty($context['delivery_destination'])) $intent['delivery_destination'] = $context['delivery_destination'];
         $known = $request->session()->get('public_booking_checkouts', []);
         $known[$intent['nonce']] = true;

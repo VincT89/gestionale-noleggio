@@ -156,7 +156,8 @@ class PublicCustomReturnTest extends PublicBookingTestCase
         $this->assertStringContainsString(self::RETURN, view('pdfs.public-booking', ['booking' => $booking, 'car' => $booking->quote_snapshot])->render());
         $booking->rental->update(['return_location_id' => 1]);
         $this->assertSame('Sede di prova 1', $booking->rental->fresh()->returnLocationLabel());
-        Http::assertNothingSent();
+        Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://api.stripe.com/'));
+        Http::assertNotSent(fn ($request) => !str_starts_with($request->url(), 'https://api.stripe.com/'));
     }
 
     public function test_changed_return_in_a_proposal_invalidates_a_previous_checkout(): void

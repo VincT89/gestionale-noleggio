@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\PublicBooking;
-use App\Services\AmdRent\BookingPayments;
+use App\Services\AmdRent\{BookingPaymentPolicy, BookingPayments};
 use Illuminate\Http\Request;
 use Stripe\Webhook;
 use App\Models\Rental;
@@ -55,9 +55,16 @@ class StripeBookingController extends Controller
                 $rental->forceFill(['status' => 'cancelled'])->save();
                 $status = 'refunded';
             } else {
+                /** AMD's separate service has no rental advance: retain the reconciled Stripe evidence instead. */
+                $paymentRecorded = BookingPaymentPolicy::isService($locked->quote_snapshot ?? [])
+                    ? $locked->payment_method === 'stripe' && $locked->online_due_cents > 0
+                        && $locked->online_paid_cents === $locked->online_due_cents && $locked->paid_at !== null
+                        && str_starts_with((string) $locked->stripe_session_id, 'cs_')
+                        && str_starts_with((string) $locked->stripe_payment_intent, 'pi_')
+                    : $rental->charges()->where('payment_reference', 'stripe:'.$locked->stripe_session_id)->exists();
                 if ($rental->trashed() || !in_array($rental->status, ['reserved', 'in_use', 'checked_out', 'checked_in', 'closed'])
                     || $locked->online_paid_cents <= $locked->refunded_cents
-                    || !$rental->charges()->where('payment_reference', 'stripe:'.$locked->stripe_session_id)->exists()) throw $error('Questa prenotazione non può essere riconfermata: occorre una nuova verifica della disponibilità.');
+                    || !$paymentRecorded) throw $error('Questa prenotazione non può essere riconfermata: occorre una nuova verifica della disponibilità.');
                 $status = 'paid';
             }
             $history = $locked->payment_review_history ?? [];

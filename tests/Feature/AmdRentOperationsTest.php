@@ -41,6 +41,16 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->post(route('public-cars.booking.store', 1), $this->form())->assertStatus(303);
         return PublicBooking::firstOrFail();
     }
+    private function legacyBook(): PublicBooking
+    {
+        $booking = $this->book();
+        $snapshot = $booking->quote_snapshot;
+        unset($snapshot['customer_payment_policy']);
+        $snapshot['customer_deposit_bps'] = 1500;
+        $booking->update(['quote_snapshot' => $snapshot, 'online_due_cents' => 4500]);
+
+        return $booking;
+    }
     private function stripeSession(PublicBooking $booking, array $changes = []): array
     {
         return array_replace(['id' => 'cs_test_'.$booking->id, 'object' => 'checkout.session', 'client_reference_id' => $booking->reference,
@@ -63,17 +73,19 @@ class AmdRentOperationsTest extends PublicBookingTestCase
     private function quoteData(): array { return ['supplier' => 'Società dimostrativa', 'vehicle' => 'Auto di prova', 'months' => 36, 'annual_km' => 15000,
         'monthly' => '300.00', 'upfront' => '0', 'vat' => 'included', 'valid_until' => '2026-10-01', 'conditions' => 'Condizioni dimostrative per collaudo.']; }
 
-    public function test_checkout_charges_fifteen_percent_and_holds_car_without_recording_payment(): void
+    public function test_checkout_charges_a_ten_percent_service_and_holds_car_without_recording_payment(): void
     {
         $booking = $this->book();
-        $this->assertSame(4500, $booking->online_due_cents);
+        $this->assertSame(3000, $booking->online_due_cents);
         $this->assertSame(30000, $booking->total_cents);
+        $this->assertSame(33000, $booking->customer_total_cents);
+        $this->assertSame(30000, $booking->pickup_due_cents);
         $this->assertSame(0, $booking->online_paid_cents);
         $this->assertSame('pending', $booking->payment_status);
         $this->assertDatabaseCount('rental_charges', 0);
         $this->assertCount(0, app(PublicVehicleSearch::class)->search(VehiclePricelist::forPublicRental(), $this->period()));
         $this->get($booking->confirmationUrl())->assertOk()->assertSee('In attesa', false);
-        Http::assertSent(fn ($request) => $request['line_items'][0]['price_data']['unit_amount'] === 4500 && $request->hasHeader('Idempotency-Key', 'amd-rent-checkout-'.$booking->reference));
+        Http::assertSent(fn ($request) => $request['line_items'][0]['price_data']['unit_amount'] === 3000 && $request->hasHeader('Idempotency-Key', 'amd-rent-checkout-'.$booking->reference));
     }
 
     public function test_deposit_rounding_and_old_payment_terms_are_independent_of_current_commission(): void
@@ -85,9 +97,9 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $booking = $this->book();
         DB::table('amd_rent_settings')->updateOrInsert(['id' => 1], ['commission_bps' => 3000]);
         $booking->refresh();
-        $this->assertSame(4500, $booking->online_due_cents);
+        $this->assertSame(3000, $booking->online_due_cents);
         $this->assertSame(1500, $booking->quote_snapshot['commission_bps']);
-        $this->assertSame(1500, $booking->quote_snapshot['customer_deposit_bps']);
+        $this->assertSame(1000, $booking->quote_snapshot['customer_deposit_bps']);
         $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
         $this->assertEquals(45, app(\App\Domain\Fees\AdminFeeResolver::class)->calculateForRental($booking->rental)['amount']);
     }
@@ -96,7 +108,7 @@ class AmdRentOperationsTest extends PublicBookingTestCase
     {
         $booking = $this->book();
         $snapshot = $booking->quote_snapshot;
-        unset($snapshot['customer_deposit_bps']);
+        unset($snapshot['customer_deposit_bps'], $snapshot['customer_payment_policy']);
         $booking->update(['quote_snapshot' => $snapshot, 'online_due_cents' => 6000]);
         $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
         $booking->refresh();
@@ -106,20 +118,20 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->get($booking->confirmationUrl())->assertOk()->assertSee('60,00')->assertSee('240,00');
     }
 
-    public function test_commission_below_the_customer_deposit_does_not_count_all_cash_as_commission(): void
+    public function test_customer_service_does_not_collect_the_renters_separate_commission(): void
     {
         DB::table('amd_rent_settings')->updateOrInsert(['id' => 1], ['commission_bps' => 1000]);
         $booking = $this->book();
-        $this->assertSame(4500, $booking->online_due_cents);
+        $this->assertSame(3000, $booking->online_due_cents);
         $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
-        $this->assertSame(4500, $booking->fresh()->online_paid_cents);
-        $this->assertEquals(30, $booking->rental->fresh()->admin_fee_collected_amount);
+        $this->assertSame(3000, $booking->fresh()->online_paid_cents);
+        $this->assertEquals(0, $booking->rental->fresh()->admin_fee_collected_amount);
         $this->assertEquals(30, app(\App\Domain\Fees\AdminFeeResolver::class)->calculateForRental($booking->rental)['amount']);
     }
 
     public function test_deposit_refunds_do_not_change_the_agreed_commission_or_double_record_cash(): void
     {
-        $booking = $this->book();
+        $booking = $this->legacyBook();
         $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
         $charge = ['id' => 'ch_deposit', 'payment_intent' => 'pi_test_'.$booking->id, 'amount' => 4500,
             'amount_refunded' => 1000, 'livemode' => false, 'currency' => 'eur'];
@@ -153,7 +165,7 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $page = $this->get($booking->confirmationUrl())->assertOk()->assertSee('Grazie per aver scelto AMD Rent')
             ->assertSee('Noleggiatore dimostrativo')->assertSee('Società di prova')->assertSee('contatti@example.test')
             ->assertSee('tel:+390800000000', false)->assertSee('mailto:contatti%40example.test', false)
-            ->assertSee('Indirizzo aziendale dimostrativo')->assertSee('45,00')->assertSee('255,00')
+            ->assertSee('Indirizzo aziendale dimostrativo')->assertSee('30,00')->assertSee('300,00')
             ->assertDontSee('other-supplier@example.test')->assertDontSee('PRIVATE-CREDENTIAL-DO-NOT-SHOW');
         $this->assertArrayNotHasKey('cargos_password', $booking->fresh()->quote_snapshot['supplier_contacts']);
         $this->get(route('public-bookings.confirmation', $booking->reference))->assertForbidden();
@@ -211,9 +223,10 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->webhook('checkout.session.expired', $this->stripeSession($booking, ['status' => 'expired']))->assertOk();
         $this->assertSame('paid', $booking->fresh()->payment_status);
         $this->assertSame('reserved', $booking->rental->fresh()->status);
-        $this->assertDatabaseCount('rental_charges', 1);
-        $this->assertSame('45.00', RentalCharge::first()->amount);
-        $this->assertFalse(RentalCharge::first()->is_commissionable);
+        $this->assertDatabaseCount('rental_charges', 0);
+        $this->assertSame(3000, $booking->fresh()->online_paid_cents);
+        $this->assertSame(30000, $booking->fresh()->pickup_due_cents);
+        $this->assertEquals(0, $booking->rental->fresh()->admin_fee_collected_amount);
         $fee = app(\App\Domain\Fees\AdminFeeResolver::class)->calculateForRental($booking->rental);
         $this->assertEquals(45, $fee['amount']);
         $this->get($booking->confirmationUrl())->assertOk()->assertSee('Prenotazione confermata');
@@ -243,14 +256,15 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->assertSame('cancelled', $booking->rental->fresh()->status);
         $this->assertDatabaseCount('rental_charges', 0);
     }
-    public function test_refunds_are_audited_once_and_not_deleted(): void
+    public function test_service_refunds_are_audited_once_without_entering_the_rental_ledger(): void
     {
         $booking = $this->book();
         $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
-        $charge = ['id' => 'ch_fixture', 'object' => 'charge', 'payment_intent' => 'pi_test_'.$booking->id, 'amount' => 4500, 'amount_refunded' => 1000, 'livemode' => false, 'currency' => 'eur'];
+        $charge = ['id' => 'ch_fixture', 'object' => 'charge', 'payment_intent' => 'pi_test_'.$booking->id, 'amount' => 3000, 'amount_refunded' => 1000, 'livemode' => false, 'currency' => 'eur'];
         $this->webhook('charge.refunded', $charge)->assertOk(); $this->webhook('charge.refunded', $charge)->assertOk();
-        $this->assertDatabaseCount('rental_charges', 2);
-        $this->assertEquals(35, RentalCharge::sum('amount'));
+        $this->assertDatabaseCount('rental_charges', 0);
+        $this->assertSame(3000, $booking->fresh()->online_paid_cents);
+        $this->assertSame(30000, $booking->fresh()->pickup_due_cents);
         $this->assertSame(1000, $booking->fresh()->refunded_cents);
         $this->assertSame('review', $booking->fresh()->payment_status);
     }
@@ -297,13 +311,13 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $session = $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']);
         Http::fake(['https://api.stripe.com/v1/checkout/sessions/'.$session['id'] => Http::response($session)]);
         $charge = ['id' => 'ch_early', 'object' => 'charge', 'metadata' => ['booking_reference' => $booking->reference],
-            'payment_intent' => $session['payment_intent'], 'amount' => 4500, 'amount_refunded' => 4500, 'livemode' => false, 'currency' => 'eur'];
+            'payment_intent' => $session['payment_intent'], 'amount' => 3000, 'amount_refunded' => 3000, 'livemode' => false, 'currency' => 'eur'];
         $this->webhook('charge.refunded', $charge)->assertOk();
         $this->webhook('checkout.session.completed', $session)->assertOk();
         $this->webhook('charge.refunded', $charge)->assertOk();
         $this->assertSame('review', $booking->fresh()->payment_status);
-        $this->assertSame(4500, $booking->fresh()->refunded_cents);
-        $this->assertDatabaseCount('rental_charges', 2);
+        $this->assertSame(3000, $booking->fresh()->refunded_cents);
+        $this->assertDatabaseCount('rental_charges', 0);
         $this->assertEquals(0, RentalCharge::sum('amount'));
     }
     public function test_refund_of_late_payment_does_not_create_a_negative_only_rental_ledger(): void
@@ -312,7 +326,7 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->webhook('checkout.session.expired', $this->stripeSession($booking, ['status' => 'expired']))->assertOk();
         $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
         $this->webhook('charge.refunded', ['id' => 'ch_late', 'object' => 'charge', 'payment_intent' => 'pi_test_'.$booking->id,
-            'amount' => 4500, 'amount_refunded' => 4500, 'livemode' => false, 'currency' => 'eur'])->assertOk();
+            'amount' => 3000, 'amount_refunded' => 3000, 'livemode' => false, 'currency' => 'eur'])->assertOk();
         $this->assertDatabaseCount('rental_charges', 0);
         $this->assertSame('cancelled', $booking->rental->fresh()->status);
         $this->assertEquals(0, $booking->rental->fresh()->admin_fee_collected_amount);
@@ -333,7 +347,7 @@ class AmdRentOperationsTest extends PublicBookingTestCase
             'payment_method' => 'cash', 'payment_recorded' => true, 'payment_recorded_at' => now()]);
         $fee = app(\App\Domain\Fees\AdminFeeResolver::class)->calculateForRental($rental);
         $this->assertEquals(50, $fee['amount']);
-        $this->assertEquals(45, $rental->admin_fee_collected_amount);
+        $this->assertEquals(0, $rental->admin_fee_collected_amount);
     }
     public function test_missing_stripe_configuration_does_not_create_a_reservation(): void
     {
@@ -341,34 +355,64 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->post(route('public-cars.booking.store', 1), $this->form())->assertSessionHasErrors('booking');
         $this->assertDatabaseCount('public_bookings', 0); $this->assertDatabaseCount('rentals', 0);
     }
-    public function test_refund_review_requires_admin_and_updates_remaining_balance_without_second_charge(): void
+    public function test_service_refund_review_requires_admin_and_keeps_rental_balance_without_second_charge(): void
     {
         $booking = $this->book();
         $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
         $this->webhook('charge.refunded', ['id' => 'ch_review', 'payment_intent' => 'pi_test_'.$booking->id,
-            'amount' => 4500, 'amount_refunded' => 1000, 'livemode' => false, 'currency' => 'eur'])->assertOk();
+            'amount' => 3000, 'amount_refunded' => 1000, 'livemode' => false, 'currency' => 'eur'])->assertOk();
         $data = ['action' => 'keep', 'verified_in_stripe' => 1, 'refund_snapshot' => 1000, 'note' => 'Verificato rimborso parziale e saldo concordato con cliente dimostrativo.'];
         $this->actingAs($this->publisher(2, 'renter'))->put(route('amd-rent.bookings.review', $booking), $data)->assertForbidden();
         $this->flushSession(); $this->actingAs($this->publisher());
         $this->put(route('amd-rent.bookings.review', $booking), array_replace($data, ['refund_snapshot' => 0]))->assertStatus(409);
+        $this->put(route('amd-rent.bookings.review', $booking), array_replace($data, ['verified_in_stripe' => 0]))
+            ->assertSessionHasErrors('verified_in_stripe');
+        $this->assertSame('review', $booking->fresh()->payment_status);
         $this->put(route('amd-rent.bookings.review', $booking), $data)->assertRedirect()->assertSessionHasNoErrors();
         $booking->refresh();
-        $this->assertSame('paid', $booking->payment_status); $this->assertSame(26500, $booking->pickup_due_cents);
+        $this->assertSame('paid', $booking->payment_status); $this->assertSame(30000, $booking->pickup_due_cents);
         $this->assertCount(1, $booking->payment_review_history);
-        $this->get($booking->confirmationUrl())->assertOk()->assertSee('265,00')->assertDontSee($data['note']);
-        $this->assertDatabaseCount('rental_charges', 2);
+        $this->get($booking->confirmationUrl())->assertOk()->assertSee('300,00')->assertDontSee($data['note']);
+        $this->assertDatabaseCount('rental_charges', 0);
+    }
+    public function test_admin_review_cannot_keep_a_service_payment_that_has_not_been_reconciled(): void
+    {
+        $booking = $this->book();
+        $booking->update(['payment_status' => 'review', 'online_paid_cents' => $booking->online_due_cents]);
+        $this->actingAs($this->publisher())->put(route('amd-rent.bookings.review', $booking), [
+            'action' => 'keep', 'verified_in_stripe' => 1, 'refund_snapshot' => 0,
+            'note' => 'Richiesta di verifica dimostrativa senza riconciliazione del pagamento.',
+        ])->assertSessionHasErrors('payment');
+        $this->assertSame('review', $booking->fresh()->payment_status);
+        $this->assertSame('reserved', $booking->rental->fresh()->status);
+        $this->assertEmpty($booking->fresh()->payment_review_history);
+        $this->assertDatabaseCount('rental_charges', 0);
+    }
+    public function test_admin_review_does_not_restore_a_cancelled_rental_after_a_late_service_payment(): void
+    {
+        $booking = $this->book();
+        $this->webhook('checkout.session.expired', $this->stripeSession($booking, ['status' => 'expired']))->assertOk();
+        $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
+        $this->actingAs($this->publisher())->put(route('amd-rent.bookings.review', $booking), [
+            'action' => 'keep', 'verified_in_stripe' => 1, 'refund_snapshot' => 0,
+            'note' => 'Pagamento tardivo dimostrativo dopo il rilascio del veicolo.',
+        ])->assertSessionHasErrors('payment');
+        $this->assertSame('review', $booking->fresh()->payment_status);
+        $this->assertSame('cancelled', $booking->rental->fresh()->status);
+        $this->assertEmpty($booking->fresh()->payment_review_history);
+        $this->assertDatabaseCount('rental_charges', 0);
     }
     public function test_cancellation_after_refund_requires_full_refund_and_releases_reserved_car(): void
     {
         $booking = $this->book();
         $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
-        $charge = ['id' => 'ch_cancel', 'payment_intent' => 'pi_test_'.$booking->id, 'amount' => 4500, 'amount_refunded' => 1000, 'livemode' => false, 'currency' => 'eur'];
+        $charge = ['id' => 'ch_cancel', 'payment_intent' => 'pi_test_'.$booking->id, 'amount' => 3000, 'amount_refunded' => 1000, 'livemode' => false, 'currency' => 'eur'];
         $this->webhook('charge.refunded', $charge)->assertOk();
         $this->actingAs($this->publisher());
         $data = ['action' => 'cancel', 'verified_in_stripe' => 1, 'refund_snapshot' => 1000, 'note' => 'Cliente dimostrativo ha richiesto annullamento dopo rimborso.'];
         $this->put(route('amd-rent.bookings.review', $booking), $data)->assertSessionHasErrors('payment');
-        $this->webhook('charge.refunded', array_replace($charge, ['amount_refunded' => 4500]))->assertOk();
-        $this->put(route('amd-rent.bookings.review', $booking), array_replace($data, ['refund_snapshot' => 4500]))->assertRedirect()->assertSessionHasNoErrors();
+        $this->webhook('charge.refunded', array_replace($charge, ['amount_refunded' => 3000]))->assertOk();
+        $this->put(route('amd-rent.bookings.review', $booking), array_replace($data, ['refund_snapshot' => 3000]))->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('refunded', $booking->fresh()->payment_status);
         $this->assertSame('cancelled', $booking->rental->fresh()->status);
         $this->assertSame(0, $booking->fresh()->pickup_due_cents);
@@ -389,7 +433,7 @@ class AmdRentOperationsTest extends PublicBookingTestCase
     public function test_product_uses_next_cheapest_available_car_while_first_is_in_checkout(): void
     {
         $booking = $this->book(); $this->offer(2, 1, ['base_daily_cents' => 11000]);
-        $product = \App\Models\VehicleProduct::create(['name' => 'Panda di prova', 'code' => 'PANDA-QA']);
+        $product = \App\Models\VehicleProduct::create(['name' => 'Panda di prova', 'code' => 'PANDA-QA', 'public_rental_category' => 'standard']);
         DB::table('vehicles')->update(['vehicle_product_id' => $product->id]);
         $search = app(PublicVehicleSearch::class);
         $result = $search->cheapestPerProduct($search->search(VehiclePricelist::forPublicRental(), $this->period()));
@@ -477,10 +521,10 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->put(route('amd-rent.settings.save'), ['commission_percent' => 30])->assertRedirect()->assertSessionHasNoErrors();
         $page = $this->post(URL::signedRoute('public-enquiries.accept', ['reference' => $case->reference]), ['accept_quote' => 1])->assertOk();
         $this->assertSame(33000, $page->viewData('car')['total_cents']);
-        $this->assertSame(4950, DeliveryQuotes::onlineDue($page->viewData('car')));
+        $this->assertSame(3300, DeliveryQuotes::onlineDue($page->viewData('car')));
         $this->post(route('public-cars.booking.store', 1), array_replace($form, $page->viewData('filters'), ['request_delivery' => 0, 'checkout_token' => $page->viewData('checkoutToken')]))->assertStatus(303);
         $booking = PublicBooking::firstOrFail();
-        $this->assertSame(33000, $booking->total_cents); $this->assertSame(4950, $booking->online_due_cents);
+        $this->assertSame(33000, $booking->total_cents); $this->assertSame(3300, $booking->online_due_cents);
         $this->assertSame($booking->id, (int) $case->fresh()->public_booking_id);
         $this->get(route('amd-rent.enquiries.show', $case))->assertOk()
             ->assertSee('Totale prenotato dal cliente')->assertSee('330,00 €');
@@ -490,17 +534,17 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->assertEquals(330, $fee['commissionable_total']);
         $this->assertEquals(49.5, $fee['amount']);
     }
-    public function test_zero_commission_does_not_remove_the_customers_fifteen_percent_deposit(): void
+    public function test_zero_commission_does_not_remove_the_customers_ten_percent_booking_service(): void
     {
         DB::table('amd_rent_settings')->insert(['id' => 1, 'commission_bps' => 0]);
         $this->offer();
-        $this->get(route('public-cars.index'))->assertOk()->assertSee('Prenoti con il 15% online.')->assertDontSee('0% online');
-        $this->get(route('public-site.how-it-works'))->assertOk()->assertSee('15% online')->assertDontSee('0% online');
+        $this->get(route('public-cars.index'))->assertOk()->assertSee('10%')->assertDontSee('0% online');
+        $this->get(route('public-site.how-it-works'))->assertOk()->assertSee('10%')->assertDontSee('0% online');
         $this->post(route('public-cars.booking.store', 1), $this->form())->assertStatus(303);
         $booking = PublicBooking::sole();
         $this->assertSame('stripe', $booking->payment_method);
         $this->assertSame('pending', $booking->payment_status);
-        $this->assertSame(4500, $booking->online_due_cents);
+        $this->assertSame(3000, $booking->online_due_cents);
         $this->assertSame('amd_rent', $booking->rental->booking_channel);
         $this->webhook('checkout.session.completed', $this->stripeSession($booking, ['payment_status' => 'paid', 'status' => 'complete']))->assertOk();
         $fee = app(\App\Domain\Fees\AdminFeeResolver::class)->calculateForRental($booking->rental);

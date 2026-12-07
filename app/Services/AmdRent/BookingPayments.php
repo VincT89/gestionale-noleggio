@@ -27,7 +27,8 @@ class BookingPayments
                     'metadata' => ['booking_reference' => $locked->reference],
                     'payment_intent_data' => ['metadata' => ['booking_reference' => $locked->reference]],
                     'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'eur', 'unit_amount' => $locked->online_due_cents,
-                        'product_data' => ['name' => 'Quota online AMD Rent · '.$locked->reference]]]],
+                        'product_data' => ['name' => (BookingPaymentPolicy::isService($locked->quote_snapshot ?? [])
+                            ? 'Servizio di prenotazione AMD Rent · ' : 'Quota online AMD Rent · ').$locked->reference]]]],
                 ]]);
             }
             return $locked;
@@ -88,7 +89,8 @@ class BookingPayments
             if (($session['payment_status'] ?? null) === 'paid') {
                 if ($booking->online_paid_cents > 0) return;
                 if (!$rental->trashed() && $rental->status === 'reserved' && $booking->payment_status === 'pending') {
-                    RentalCharge::create(['rental_id' => $rental->id, 'kind' => RentalCharge::KIND_ACCONTO,
+                    /** A service invoiced by AMD is not an advance against the rental company's balance. */
+                    if (!BookingPaymentPolicy::isService($booking->quote_snapshot ?? [])) RentalCharge::create(['rental_id' => $rental->id, 'kind' => RentalCharge::KIND_ACCONTO,
                         'amount' => number_format($booking->online_due_cents / 100, 2, '.', ''), 'is_commissionable' => false,
                         'payment_method' => 'other', 'payment_reference' => 'stripe:'.$session['id'],
                         'request_key' => \Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL, 'stripe:'.$session['id'])->toString(), 'description' => 'Acconto cliente incassato da AMD Rent tramite Stripe. Commissione contabilizzata separatamente.',

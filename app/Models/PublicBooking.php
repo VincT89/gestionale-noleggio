@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\URL;
+use App\Services\AmdRent\BookingPaymentPolicy;
 
 class PublicBooking extends Model
 {
@@ -51,14 +52,25 @@ class PublicBooking extends Model
     {
         $car = $this->quote_snapshot;
         $confirmationUrl = $this->shareableConfirmationUrl();
+        $service = BookingPaymentPolicy::isService($car);
+        $pickup = $this->pickup_due_cents;
+        $paymentText = $this->payment_method === 'stripe'
+            ? ($service ? 'Servizio di prenotazione versato: ' : 'Quota online versata: ')
+                .number_format(($this->online_paid_cents - $this->refunded_cents) / 100, 2, ',', '.')." EUR\n"
+                .($pickup === null ? "Al ritiro si paga il primo periodo; i successivi anticipatamente ogni 30 giorni o secondo accordi scritti.\n"
+                    : ($service ? 'Noleggio e servizi al ritiro: ' : 'Saldo previsto al ritiro: ')
+                        .number_format($pickup / 100, 2, ',', '.')." EUR\n")
+            : ($this->status_label === 'Confermata' ? "Pagamento al ritiro.\n" : '');
         return 'Prenotazione '.$this->reference.' - '.$this->status_label."\n"
             .'Noleggiatore: '.$car['organization']."\n".'Auto: '.$car['title']."\n"
             .'Ritiro: '.$this->pickup_at->format('d/m/Y H:i')."\n"
             .'Riconsegna: '.$this->return_at->format('d/m/Y H:i')."\n"
             .'Sede: '.$car['location'].' - '.$car['city']."\n"
-            .'Totale concordato: '.number_format($this->total_cents / 100, 2, ',', '.')." EUR\n"
+            .'Totale concordato: '.number_format($this->customer_total_cents / 100, 2, ',', '.')." EUR\n"
+            .($service ? 'Noleggio e servizi: '.number_format($this->total_cents / 100, 2, ',', '.')." EUR\n"
+                .'Servizio di prenotazione: '.number_format($this->booking_service_cents / 100, 2, ',', '.')." EUR\n" : '')
             .'Cauzione separata: '.number_format($this->deposit_cents / 100, 2, ',', '.')." EUR\n"
-            .($this->payment_method === 'stripe' ? 'Quota online versata: '.number_format(($this->online_paid_cents - $this->refunded_cents) / 100, 2, ',', '.')." EUR\nSaldo previsto al ritiro: ".number_format($this->pickup_due_cents / 100, 2, ',', '.')." EUR\n" : ($this->status_label === 'Confermata' ? "Pagamento al ritiro.\n" : ''))
+            .$paymentText
             .($confirmationUrl ? 'Riepilogo e conferma stampabile: '.$confirmationUrl : 'Conserva il riferimento della prenotazione.');
     }
 
@@ -92,10 +104,31 @@ class PublicBooking extends Model
         };
     }
 
-    public function getPickupDueCentsAttribute(): int
+    public function getBookingServiceCentsAttribute(): int
+    {
+        return BookingPaymentPolicy::serviceFeeCents(['total_cents' => $this->total_cents] + ($this->quote_snapshot ?? []));
+    }
+
+    public function getCustomerTotalCentsAttribute(): int
+    {
+        return $this->total_cents + $this->booking_service_cents;
+    }
+
+    public function getPaymentScheduleAttribute(): array
+    {
+        if (in_array($this->payment_status, ['expired', 'failed', 'refunded']) || $this->rental?->status === 'cancelled') {
+            return ['mode' => 'single', 'due_cents' => 0, 'period_days' => null];
+        }
+        $quote = ['total_cents' => $this->total_cents] + ($this->quote_snapshot ?? []);
+        $online = $this->payment_status === 'pending' ? $this->online_due_cents : $this->online_paid_cents - $this->refunded_cents;
+
+        return BookingPaymentPolicy::pickupSchedule($quote, (int) ($quote['days'] ?? 1), $online);
+    }
+
+    public function getPickupDueCentsAttribute(): ?int
     {
         if (in_array($this->payment_status, ['expired', 'failed', 'refunded']) || $this->rental?->status === 'cancelled') return 0;
-        $online = $this->payment_status === 'pending' ? $this->online_due_cents : $this->online_paid_cents - $this->refunded_cents;
-        return max(0, $this->total_cents - $online);
+
+        return $this->payment_schedule['due_cents'];
     }
 }

@@ -25,15 +25,15 @@ class PublicProductSearchTest extends PublicBookingTestCase
 
     public function test_each_product_shows_only_the_cheapest_available_offer_with_its_own_conditions(): void
     {
-        $product = VehicleProduct::create(['name' => 'Panda', 'description' => 'NOTA INTERNA RISERVATA']);
+        $product = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Panda', 'description' => 'NOTA INTERNA RISERVATA']);
         $this->groupedOffer(1, $product, 5000, 1, price: ['deposit_cents' => 90000, 'km_included_per_day' => null]);
-        $cheapest = $this->groupedOffer(2, $product, 3000, 2, ['transmission' => 'automatic'], ['deposit_cents' => 20000, 'km_included_per_day' => 150]);
+        $cheapest = $this->groupedOffer(2, $product, 3000, 2, ['transmission' => 'automatic'], ['deposit_cents' => 20000, 'km_included_per_day' => 100]);
         $response = $this->results()->assertViewHas('results', fn ($rows) => $rows->total() === 1);
         $car = $response->viewData('results')->first();
         $this->assertSame($cheapest->id, $car['id']);
         $this->assertSame(9000, $car['total_cents']);
         $this->assertSame(20000, $car['deposit_cents']);
-        $this->assertSame(150, $car['km_per_day']);
+        $this->assertSame(100, $car['km_per_day']);
         $this->assertSame('Automatico', $car['transmission']);
         $this->assertSame(2, $car['supplier_id']);
         $this->assertSame($product->id, $car['product_id']);
@@ -44,7 +44,7 @@ class PublicProductSearchTest extends PublicBookingTestCase
 
     public function test_busy_and_inactive_pricelist_cheaper_cars_do_not_hide_the_next_available_car(): void
     {
-        $product = VehicleProduct::create(['name' => 'Panda']);
+        $product = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Panda']);
         $this->groupedOffer(1, $product, 1000);
         $this->groupedOffer(2, $product, 2000)->pricelist->update(['status' => 'archived', 'active_flag' => null]);
         $this->groupedOffer(3, $product, 3000);
@@ -56,18 +56,18 @@ class PublicProductSearchTest extends PublicBookingTestCase
 
     public function test_vehicle_filters_run_before_matching_and_legacy_supplier_filter_is_ignored(): void
     {
-        $product = VehicleProduct::create(['name' => 'Panda']);
+        $product = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Panda']);
         $this->groupedOffer(1, $product, 1000, 1, ['transmission' => 'manual']);
         $this->groupedOffer(2, $product, 2000, 2, ['transmission' => 'automatic']);
         $this->results(['transmission' => 'automatic'])->assertViewHas('results', fn ($rows) => $rows->pluck('id')->all() === [2]);
         $this->results(['supplier' => 2])->assertViewHas('results', fn ($rows) => $rows->pluck('id')->all() === [1])
             ->assertDontSee('name="supplier"', false);
-        $this->results(['supplier' => 2, 'budget' => '29.99'])->assertViewHas('results', fn ($rows) => $rows->isEmpty());
+        $this->results(['supplier' => 2, 'budget' => '32.99'])->assertViewHas('results', fn ($rows) => $rows->isEmpty());
     }
 
     public function test_cheaper_offer_outside_the_selected_delivery_place_is_not_used(): void
     {
-        $product = VehicleProduct::create(['name' => 'Panda']);
+        $product = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Panda']);
         $this->groupedOffer(1, $product, 1000);
         $this->groupedOffer(2, $product, 2000, 2);
         $data = ['name' => 'Aeroporto dimostrativo', 'kind' => 'airport', 'city' => 'Bari', 'address_line' => 'Punto dimostrativo', 'country_code' => 'IT'];
@@ -79,7 +79,7 @@ class PublicProductSearchTest extends PublicBookingTestCase
 
     public function test_comparison_uses_the_full_period_quote_instead_of_the_base_daily_rate(): void
     {
-        $product = VehicleProduct::create(['name' => 'Panda']);
+        $product = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Panda']);
         $this->groupedOffer(1, $product, 5000);
         $this->groupedOffer(2, $product, 6000);
         DB::table('vehicle_pricelist_tiers')->insert(['vehicle_pricelist_id' => 2, 'name' => 'Sconto dimostrativo', 'min_days' => 3, 'max_days' => 10, 'discount_pct' => 50]);
@@ -89,20 +89,20 @@ class PublicProductSearchTest extends PublicBookingTestCase
     public function test_descending_sort_and_pagination_never_select_the_expensive_car_within_a_product(): void
     {
         config()->set('public_cars.per_page', 2);
-        $a = VehicleProduct::create(['name' => 'Panda']);
-        $b = VehicleProduct::create(['name' => 'Altro modello']);
+        $a = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Panda']);
+        $b = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Altro modello']);
         $this->groupedOffer(1, $a, 1000); $this->groupedOffer(2, $a, 9000);
         $this->groupedOffer(3, $b, 2000); $this->groupedOffer(4, $b, 8000);
         $this->offer(5, price: ['base_daily_cents' => 3000]);
         $this->offer(6, price: ['base_daily_cents' => 4000]);
         $this->results(['sort' => 'price_desc'])->assertViewHas('results', fn ($rows) => $rows->total() === 4 && $rows->pluck('id')->all() === [6, 5]);
         $this->results(['sort' => 'price_desc', 'page' => 2])->assertViewHas('results', fn ($rows) => $rows->total() === 4 && $rows->pluck('id')->all() === [3, 1]);
-        $this->results(['budget' => '60'])->assertViewHas('results', fn ($rows) => $rows->total() === 2 && $rows->pluck('id')->all() === [1, 3]);
+        $this->results(['budget' => '66'])->assertViewHas('results', fn ($rows) => $rows->total() === 2 && $rows->pluck('id')->all() === [1, 3]);
     }
 
-    public function test_tied_prices_have_a_stable_winner_and_ungrouped_offers_remain_individual(): void
+    public function test_tied_prices_have_a_stable_winner_and_separate_vehicle_products_remain_individual(): void
     {
-        $product = VehicleProduct::create(['name' => 'Panda']);
+        $product = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Panda']);
         $this->groupedOffer(1, $product, 1000); $this->groupedOffer(2, $product, 1000);
         $this->offer(3, price: ['base_daily_cents' => 1000], vehicle: ['make' => 'Fiat', 'model' => 'Panda']);
         $this->offer(4, price: ['base_daily_cents' => 1000], vehicle: ['make' => 'Fiat', 'model' => 'Panda']);
@@ -113,7 +113,7 @@ class PublicProductSearchTest extends PublicBookingTestCase
 
     public function test_search_recognizes_the_product_name_and_preview_requires_admin(): void
     {
-        $product = VehicleProduct::create(['name' => 'Citycar dimostrativa']);
+        $product = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Citycar dimostrativa']);
         $this->groupedOffer(1, $product, 1000); $this->groupedOffer(2, $product, 2000, 2);
         $this->results(['q' => 'citycar dimostrativa'])->assertViewHas('results', fn ($rows) => $rows->pluck('id')->all() === [1]);
         $this->actingAs($this->publisher(2, 'renter'))->get(route('public-cars.preview.index', $this->period()))->assertForbidden();
@@ -124,7 +124,7 @@ class PublicProductSearchTest extends PublicBookingTestCase
 
     public function test_booking_reserves_exactly_the_winning_vehicle_then_search_falls_back_to_the_next_one(): void
     {
-        $product = VehicleProduct::create(['name' => 'Panda']);
+        $product = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Panda']);
         $this->groupedOffer(1, $product, 5000);
         $this->groupedOffer(2, $product, 3000, 2);
         $this->results()->assertViewHas('results', fn ($rows) => $rows->pluck('id')->all() === [2]);
@@ -142,8 +142,8 @@ class PublicProductSearchTest extends PublicBookingTestCase
 
     public function test_empty_products_do_not_claim_availability_and_product_name_is_escaped(): void
     {
-        VehicleProduct::create(['name' => 'Prodotto vuoto']);
-        $product = VehicleProduct::create(['name' => '<script>product()</script>']);
+        VehicleProduct::create(['public_rental_category' => 'standard', 'name' => 'Prodotto vuoto']);
+        $product = VehicleProduct::create(['public_rental_category' => 'standard', 'name' => '<script>product()</script>']);
         $this->groupedOffer(1, $product, 1000);
         $this->results()->assertViewHas('results', fn ($rows) => $rows->total() === 1)
             ->assertSee('&lt;script&gt;product()&lt;/script&gt;', false)->assertDontSee('<script>product()</script>', false)->assertDontSee('Prodotto vuoto');

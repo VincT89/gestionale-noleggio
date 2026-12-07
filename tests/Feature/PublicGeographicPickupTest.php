@@ -78,8 +78,16 @@ class PublicGeographicPickupTest extends PublicBookingTestCase
         $detail = $this->get(route('public-cars.show', ['pricelist' => 1] + $filters))->assertOk()
             ->assertSee('Dove riconsegni l’auto?');
         $this->assertSame([$service->public_pickup_place_id], $detail->viewData('returnPlaces')->pluck('id')->all());
-        $this->get(route('public-cars.booking.create', ['pricelist' => 1] + $filters))
-            ->assertRedirect(route('public-cars.show', ['pricelist' => 1] + $filters))->assertSessionHasErrors('place_id');
+        $redirect = $this->get(route('public-cars.booking.create', ['pricelist' => 1] + $filters))
+            ->assertRedirect()->assertSessionHasErrors('place_id');
+        $expectedUrl = route('public-cars.show', ['pricelist' => 1] + $filters);
+        $actualUrl = $redirect->headers->get('Location');
+        $this->assertSame(strtok($expectedUrl, '?'), strtok($actualUrl, '?'));
+        parse_str(parse_url($expectedUrl, PHP_URL_QUERY) ?? '', $expectedQuery);
+        parse_str(parse_url($actualUrl, PHP_URL_QUERY) ?? '', $actualQuery);
+        ksort($expectedQuery);
+        ksort($actualQuery);
+        $this->assertSame($expectedQuery, $actualQuery);
         $this->get(route('public-cars.booking.create', ['pricelist' => 1, 'place_id' => $service->public_pickup_place_id] + $filters))
             ->assertOk()->assertViewIs('public-cars.booking');
         $this->assertDatabaseCount('amd_rent_enquiries', 0);
@@ -144,7 +152,7 @@ class PublicGeographicPickupTest extends PublicBookingTestCase
     {
         $first = $this->service(1, 41.13);
         $second = $this->service(2, 41.125);
-        $product = DB::table('vehicle_products')->insertGetId(['name' => 'Prodotto dimostrativo', 'name_key' => 'prodotto dimostrativo']);
+        $product = DB::table('vehicle_products')->insertGetId(['name' => 'Prodotto dimostrativo', 'name_key' => 'prodotto dimostrativo', 'public_rental_category' => 'standard']);
         DB::table('vehicles')->whereIn('id', [1, 2])->update(['vehicle_product_id' => $product]);
         $filters = $this->filters($first);
         $this->get(route('public-cars.index', $filters))->assertViewHas('results', fn ($rows) => $rows->count() === 1);
@@ -276,7 +284,8 @@ class PublicGeographicPickupTest extends PublicBookingTestCase
         $this->assertSame($service->location_id, (int) $booking->rental->return_location_id);
         $this->assertSame($booking->id, (int) $case->fresh()->public_booking_id);
         $this->assertSame(3000, $booking->quote_snapshot['delivery_fee_cents']);
-        Http::assertNothingSent();
+        Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://api.stripe.com/'));
+        Http::assertNotSent(fn ($request) => !str_starts_with($request->url(), 'https://api.stripe.com/'));
     }
 
     public function test_expired_selections_and_unavailable_cache_fail_without_external_requests(): void

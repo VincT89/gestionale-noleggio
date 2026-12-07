@@ -43,11 +43,36 @@ abstract class PublicBookingTestCase extends PublicCarsTestCase
         (require database_path('migrations/2026_09_25_100000_create_public_customer_accounts.php'))->up();
         (require database_path('migrations/2026_11_17_120000_create_amd_rent_options_table.php'))->up();
         (require database_path('migrations/2026_11_26_120000_add_public_checkout_settings.php'))->up();
-        // Preserve coverage of previously accepted pay-at-pickup bookings. Stripe has a dedicated suite.
-        config(['amd_rent.payment_mode' => 'pickup']);
+        config(['amd_rent.payment_mode' => 'stripe', 'amd_rent.stripe_secret' => 'sk_test_fixture',
+            'amd_rent.stripe_webhook_secret' => 'whsec_fixture', 'amd_rent.stripe_live' => false]);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake(['https://api.stripe.com/v1/checkout/sessions' => function ($request) {
+            $booking = \App\Models\PublicBooking::where('reference', $request['client_reference_id'])->firstOrFail();
+            return \Illuminate\Support\Facades\Http::response([
+                'id' => 'cs_test_'.$booking->id, 'object' => 'checkout.session', 'client_reference_id' => $booking->reference,
+                'metadata' => ['booking_reference' => $booking->reference], 'livemode' => false, 'mode' => 'payment',
+                'currency' => 'eur', 'amount_total' => $booking->online_due_cents, 'payment_status' => 'unpaid',
+                'status' => 'open', 'payment_intent' => 'pi_test_'.$booking->id,
+                'url' => 'https://checkout.stripe.com/c/pay/cs_test_'.$booking->id,
+            ]);
+        }]);
         foreach ([2 => 'rentals.viewAny', 3 => 'rentals.view', 4 => 'rentals.create'] as $id => $name) {
             DB::table('permissions')->insert(['id' => $id, 'name' => $name]);
             DB::table('role_has_permissions')->insert(['role_id' => 2, 'permission_id' => $id]);
         }
+    }
+
+    /** Opt in per default fixture session so specialised suites can still test provider read failures. */
+    protected function fakeOpenStripeCheckoutRead(\App\Models\PublicBooking $booking): void
+    {
+        $this->assertSame('cs_test_'.$booking->id, $booking->stripe_session_id);
+        \Illuminate\Support\Facades\Http::fake(['https://api.stripe.com/v1/checkout/sessions/'.$booking->stripe_session_id
+            => \Illuminate\Support\Facades\Http::response([
+                'id' => $booking->stripe_session_id, 'object' => 'checkout.session',
+                'client_reference_id' => $booking->reference, 'metadata' => ['booking_reference' => $booking->reference],
+                'livemode' => false, 'mode' => 'payment', 'currency' => 'eur', 'amount_total' => $booking->online_due_cents,
+                'payment_status' => 'unpaid', 'status' => 'open', 'payment_intent' => 'pi_test_'.$booking->id,
+                'url' => $booking->checkout_url,
+            ])]);
     }
 }

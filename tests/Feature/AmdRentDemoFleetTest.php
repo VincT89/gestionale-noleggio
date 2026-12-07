@@ -67,9 +67,9 @@ class AmdRentDemoFleetTest extends PublicBookingTestCase
     private function sourceFleet(): void
     {
         $this->offer(1, 2, ['base_daily_cents' => 6500, 'second_driver_daily_cents' => 700,
-            'weekend_pct' => 10, 'notes' => 'Nota interna da non copiare'],
+            'weekend_pct' => 10, 'km_included_per_day' => 100, 'extra_km_cents' => 30, 'notes' => 'Nota interna da non copiare'],
             ['make' => 'Marca test', 'model' => 'Modello uno', 'mileage_current' => 30000, 'notes' => 'Nota privata originale']);
-        $this->offer(2, 3, ['base_daily_cents' => 9000],
+        $this->offer(2, 3, ['base_daily_cents' => 9000, 'km_included_per_day' => 100, 'extra_km_cents' => 30],
             ['make' => 'Marca test', 'model' => 'Modello due', 'fuel_type' => 'diesel', 'transmission' => 'automatic', 'seats' => 7, 'segment' => 'SUV']);
         DB::table('vehicle_pricelist_seasons')->insert(['vehicle_pricelist_id' => 1, 'name' => 'Stagione test',
             'start_mmdd' => '09-01', 'end_mmdd' => '09-30', 'season_pct' => 15, 'weekend_pct_override' => 5, 'priority' => 1]);
@@ -157,6 +157,7 @@ class AmdRentDemoFleetTest extends PublicBookingTestCase
         $this->assertSame(0, $copy->blocks()->count());
         $this->assertSame(4, $copy->assignments()->sole()->renter_org_id);
         $this->assertStringStartsWith('DEMO 4 - ', $copy->product->name);
+        $this->assertSame(Vehicle::findOrFail(1)->product->public_rental_category, $copy->product->public_rental_category);
         $price = $copy->pricelists()->with(['seasons', 'tiers'])->sole();
         $this->assertSame(700, $price->second_driver_daily_cents);
         $this->assertCount(1, $price->seasons);
@@ -305,7 +306,7 @@ class AmdRentDemoFleetTest extends PublicBookingTestCase
     public function test_uncategorized_vehicle_is_reported_without_inventing_a_category(): void
     {
         $this->sourceFleet();
-        DB::table('vehicles')->where('id', 1)->update(['segment' => null]);
+        DB::table('vehicles')->where('id', 1)->update(['segment' => null, 'vehicle_product_id' => null]);
         $plan = app(DemoFleet::class)->preview(4);
         $this->assertNull($plan['vehicles'][0]['product_key']);
         $this->assertStringContainsString('categoria assente', implode(' ', $plan['warnings']));
@@ -373,7 +374,7 @@ class AmdRentDemoFleetTest extends PublicBookingTestCase
     public function test_demo_rate_covers_missing_and_ambiguous_prices_and_preserves_unique_prices(): void
     {
         $this->sourceFleet();
-        $this->offer(3, 2, ['base_daily_cents' => 11750]);
+        $this->offer(3, 2, ['base_daily_cents' => 11750, 'km_included_per_day' => 100, 'extra_km_cents' => 30]);
         DB::table('vehicle_pricelists')->insert(['vehicle_id' => 1, 'renter_org_id' => 1, 'base_daily_cents' => 24000]);
         DB::table('public_rental_offers')->where('pricelist_id', 2)->delete();
         DB::table('vehicle_pricelists')->where('id', 2)->delete();
@@ -401,6 +402,12 @@ class AmdRentDemoFleetTest extends PublicBookingTestCase
             $this->assertSame(15000, $quote['total']);
         }
         $this->assertSame(11750, $copies->last()->pricelists()->sole()->base_daily_cents);
+        /** The new demo rates intentionally have no extra-km rule until an Admin configures that fixture. */
+        foreach ($copies->take(2) as $vehicle) {
+            $price = $vehicle->pricelists()->sole();
+            $this->assertNull($price->extra_km_cents);
+            $price->update(['extra_km_cents' => 30]);
+        }
         $results = app(PublicVehicleSearch::class)->search(VehiclePricelist::forPublicRental()->where('renter_org_id', 4), $this->period());
         $this->assertEqualsCanonicalizing($copies->modelKeys(), $results->pluck('vehicle_id')->all());
         foreach ($before as $table => $rows) {
@@ -469,11 +476,13 @@ class AmdRentDemoFleetTest extends PublicBookingTestCase
         $this->assertSame($before, $this->snapshot());
     }
 
-    public function test_product_and_legacy_segment_are_both_linked_to_searchable_demo_categories(): void
+    public function test_explicit_category_is_copied_but_a_legacy_segment_requires_admin_classification(): void
     {
         $this->sourceFleet();
-        $product = DB::table('vehicle_products')->insertGetId(['name' => 'Categoria di prova', 'name_key' => 'categoria di prova']);
+        $product = DB::table('vehicle_products')->insertGetId(['name' => 'Categoria di prova', 'name_key' => 'categoria di prova',
+            'public_rental_category' => 'standard']);
         DB::table('vehicles')->where('id', 1)->update(['vehicle_product_id' => $product, 'segment' => null]);
+        DB::table('vehicles')->where('id', 2)->update(['vehicle_product_id' => null, 'segment' => 'SUV']);
         $result = $this->prepare();
         $search = app(PublicVehicleSearch::class);
         foreach ([1 => 'Categoria di prova', 2 => 'SUV'] as $source => $category) {
@@ -482,9 +491,37 @@ class AmdRentDemoFleetTest extends PublicBookingTestCase
             $this->assertNotSame($product, $copy->vehicle_product_id);
             $results = $search->search(VehiclePricelist::forPublicRental()->where('renter_org_id', 4),
                 $this->period(['segment' => $copy->product->name]));
-            $this->assertSame([$copy->id], $results->pluck('vehicle_id')->all());
+            $this->assertSame($source === 1 ? [$copy->id] : [], $results->pluck('vehicle_id')->all());
+            $this->assertSame($source === 1 ? 'standard' : null, $copy->product->public_rental_category);
         }
         $this->assertSame($product, Vehicle::findOrFail(1)->vehicle_product_id);
+        $legacyCopy = Vehicle::findOrFail($result['vehicles'][2]);
+        $legacyCopy->product->update(['public_rental_category' => 'suv']);
+        $this->assertSame([$legacyCopy->id], $search->search(VehiclePricelist::forPublicRental()->where('renter_org_id', 4),
+            $this->period(['segment' => $legacyCopy->product->name]))->pluck('vehicle_id')->all());
+        $this->assertNull(Vehicle::findOrFail(2)->vehicle_product_id);
+    }
+
+    public function test_source_public_category_change_invalidates_the_reviewed_demo_preview(): void
+    {
+        $this->sourceFleet();
+        $fleet = app(DemoFleet::class);
+        $plan = $fleet->preview(4);
+        Vehicle::findOrFail(1)->product->update(['public_rental_category' => 'luxury']);
+        $before = $this->snapshot();
+        $this->artisan('amd-rent:demo-fleet', ['renter' => 4, '--apply' => true, '--confirm' => $plan['fingerprint']])->assertFailed();
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_a_legacy_label_cannot_inherit_the_classification_of_an_unrelated_source_product(): void
+    {
+        $this->sourceFleet();
+        $label = Vehicle::findOrFail(1)->product->name;
+        DB::table('vehicles')->where('id', 2)->update(['vehicle_product_id' => null, 'segment' => $label]);
+        $before = $this->snapshot();
+        $plan = app(DemoFleet::class)->preview(4);
+        $this->assertStringContainsString('categorie pubbliche diverse', implode(' ', $plan['errors']));
+        $this->assertSame($before, $this->snapshot());
     }
 
     public function test_existing_demo_map_configuration_is_previewed_and_does_not_duplicate_or_change_originals(): void
@@ -593,7 +630,7 @@ class AmdRentDemoFleetTest extends PublicBookingTestCase
         $this->assertSame($after, $this->snapshot());
     }
 
-    public function test_updated_demo_searches_all_bari_groups_and_addresses_with_the_new_deposit_but_no_real_checkout(): void
+    public function test_updated_demo_searches_all_bari_groups_and_addresses_with_the_new_service_fee_but_no_real_checkout(): void
     {
         $this->sourceFleet();
         $result = $this->prepare();
@@ -613,9 +650,10 @@ class AmdRentDemoFleetTest extends PublicBookingTestCase
                 $this->assertTrue($car['is_demo']);
                 $this->assertSame($key, PublicPickupDirectory::groupForPlace(PublicPickupPlace::findOrFail($car['place_id'])));
                 $this->assertSame(DemoPickupGroups::ADDRESS, $car['address']);
-                $this->assertSame(1500, $car['customer_deposit_bps']);
+                $this->assertSame(1000, $car['customer_deposit_bps']);
+                $this->assertSame(\App\Services\AmdRent\BookingPaymentPolicy::CURRENT, $car['customer_payment_policy']);
                 $this->assertSame($commission, $car['commission_bps']);
-                $this->assertSame((int) round($car['total_cents'] * .15), DeliveryQuotes::onlineDue($car));
+                $this->assertSame((int) round($car['total_cents'] * .10), DeliveryQuotes::onlineDue($car));
                 $this->get(route('public-cars.show', ['pricelist' => $car['id']] + $filters))->assertOk()
                     ->assertSee('Auto dimostrativa.')->assertDontSee('Prenota questa auto');
                 $this->get(route('public-cars.booking.create', ['pricelist' => $car['id']] + $filters))->assertRedirect();

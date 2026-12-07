@@ -25,7 +25,9 @@ if (birthdate) {
     const band = form.elements.namedItem('driver_age_band');
     const pickup = form.elements.namedItem('pickup_at');
     const status = form.querySelector('[data-driver-age-status]');
-    const labels = { '18_21': 'Da 18 a 21 anni compresi', 'over_21': 'Oltre 21 anni' };
+    const labels = { '18_21': 'Da 18 a 21 anni compresi', 'over_21': 'Oltre 21 anni', 'age_21': '21 anni', 'age_22_23': 'Da 22 a 23 anni', 'age_24_plus': 'Da 24 anni' };
+    const currentPolicy = birthdate.dataset.agePolicy === 'age_21_24_v1';
+    const minimumAge = Number(birthdate.dataset.minimumAge || (currentPolicy ? 21 : 18));
     const updateAge = () => {
         birthdate.setCustomValidity('');
         status.textContent = '';
@@ -39,10 +41,10 @@ if (birthdate) {
         const [birthYear, birthMonth, birthDay] = birthdate.value.split('-').map(Number);
         const [pickupYear, pickupMonth, pickupDay] = pickup.value.slice(0, 10).split('-').map(Number);
         const age = pickupYear - birthYear - Number(pickupMonth < birthMonth || (pickupMonth === birthMonth && pickupDay < birthDay));
-        const actualBand = age < 18 ? null : (age <= 21 ? '18_21' : 'over_21');
+        const actualBand = currentPolicy ? (age < 21 ? null : age === 21 ? 'age_21' : age < 24 ? 'age_22_23' : 'age_24_plus') : (age < 18 ? null : age <= 21 ? '18_21' : 'over_21');
         let error = '';
-        if (!actualBand) {
-            error = 'Il conducente deve avere almeno 18 anni alla data del ritiro.';
+        if (!actualBand || age < minimumAge) {
+            error = `Il conducente deve avere almeno ${minimumAge} anni alla data del ritiro.`;
         } else if (band.value && band.value !== actualBand) {
             error = `Al ritiro avrai ${age} anni: fascia «${labels[actualBand]}». Aggiorna la fascia e il preventivo prima di confermare.`;
         }

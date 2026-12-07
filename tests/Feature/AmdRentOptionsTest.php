@@ -24,7 +24,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
 
     public function test_admin_can_prepare_and_publish_terms_for_the_correct_renter_and_group(): void
     {
-        $product = VehicleProduct::create(['name' => 'Panda dimostrativa']);
+        $product = VehicleProduct::create(['name' => 'Panda dimostrativa', 'public_rental_category' => 'standard']);
         $this->offer(1, 2, vehicle: ['vehicle_product_id' => $product->id]);
         $this->offer(2, 3);
         $store = route('amd-rent.options.store', [2, 'plus']);
@@ -43,7 +43,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $fields = ['scope' => 'product:'.$product->id, 'revision' => 1, 'published' => 1];
         $this->put($update, $fields)->assertSessionHasErrors(['description', 'exclusions', 'protection_type', 'price']);
         $this->put($update, $fields + ['protection_type' => 'policy', 'terms_url' => 'javascript:alert(1)'])
-            ->assertSessionHasErrors(['provider', 'terms_url']);
+            ->assertSessionHasErrors(['protection_type', 'terms_url']);
         $terms = $fields + ['description' => 'Condizioni dimostrative', 'exclusions' => 'Esclusioni dimostrative',
             'protection_type' => 'reduction', 'price' => '10.50', 'price_unit' => 'day',
             'coverage' => ['rca' => ['included' => 1, 'franchise' => '0']], 'depositable' => 1];
@@ -77,7 +77,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
 
     public function test_checkout_resolves_the_actual_vehicles_franchise_group_and_supplier(): void
     {
-        $product = VehicleProduct::create(['name' => 'Panda dimostrativa']);
+        $product = VehicleProduct::create(['name' => 'Panda dimostrativa', 'public_rental_category' => 'standard']);
         $this->offer(1, vehicle: ['vehicle_product_id' => $product->id, 'insurance_kasko_cents' => 130000]);
         $this->offer(2, 2, vehicle: ['vehicle_product_id' => $product->id, 'insurance_kasko_cents' => 100000]);
         DB::table('vehicle_assignments')->insert(['vehicle_id' => 2, 'renter_org_id' => 2, 'start_at' => '2026-01-01']);
@@ -137,7 +137,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
 
     public function test_group_multipliers_use_the_selected_vehicles_amounts_and_require_the_base_franchise(): void
     {
-        $product = VehicleProduct::create(['name' => 'Gruppo per collaudo']);
+        $product = VehicleProduct::create(['name' => 'Gruppo per collaudo', 'public_rental_category' => 'standard']);
         $this->offer(1, price: ['base_daily_cents' => 12001],
             vehicle: ['vehicle_product_id' => $product->id, 'insurance_rca_cents' => 60000, 'insurance_furto_cents' => 125000]);
         $this->offer(2, vehicle: ['vehicle_product_id' => $product->id, 'insurance_rca_cents' => 60000]);
@@ -173,18 +173,17 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->assertSame(32000, PublicBooking::sole()->total_cents);
     }
 
-    public function test_a_separate_policy_is_recorded_and_leaves_the_contractual_franchise_at_its_agreed_value(): void
+    public function test_a_preexisting_separate_policy_is_not_offered_or_accepted_in_new_bookings(): void
     {
         $this->offer(vehicle: ['insurance_kasko_cents' => 125000]);
         $this->option('standard', ['coverage' => ['kasko' => null]]);
         $plus = $this->option('plus', ['protection_type' => 'policy', 'provider' => 'Fornitore di collaudo',
             'terms_url' => 'https://example.test/condizioni', 'coverage' => []]);
-        $checkout = $this->checkout()->assertSee('Fornitore di collaudo')->assertSee('https://example.test/condizioni');
+        $checkout = $this->checkout()->assertDontSee('Fornitore di collaudo')->assertDontSee('https://example.test/condizioni');
+        $this->assertSame([], $checkout->viewData('bookingOptions')['extras']);
         $this->post(route('public-cars.booking.store', 1), $this->form($checkout) + ['extras' => [$plus->id], 'displayed_total_cents' => 31000])
-            ->assertStatus(303);
-        $booking = PublicBooking::sole();
-        $this->assertSame('1250.00', $booking->rental->coverage->franchise_kasko);
-        $this->get($booking->confirmationUrl())->assertOk()->assertSee('Polizza assicurativa separata')->assertSee('1.250,00 €');
+            ->assertSessionHasErrors('extras');
+        $this->assertDatabaseCount('public_bookings', 0);
     }
 
     public function test_payment_confirmation_and_contract_keep_frozen_amounts_and_coverages(): void
@@ -204,12 +203,15 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->post(route('public-cars.booking.store', 1), $data)->assertStatus(303)->assertRedirect($checkoutSession);
         $booking = PublicBooking::sole();
         $this->assertSame(35500, $booking->total_cents);
-        $this->assertSame(4950, $booking->online_due_cents);
-        Http::assertSent(fn ($request) => $request['line_items'][0]['price_data']['unit_amount'] === 4950);
+        $this->assertSame(3550, $booking->online_due_cents);
+        $this->assertSame(39050, $booking->customer_total_cents);
+        Http::assertSent(fn ($request) => $request['line_items'][0]['price_data']['unit_amount'] === 3550);
         app(BookingPayments::class)->settle($getSession($booking) + ['payment_status' => 'paid', 'status' => 'complete']);
         $booking->refresh();
         $this->assertSame('paid', $booking->payment_status);
-        $this->assertSame(30550, $booking->pickup_due_cents);
+        $this->assertSame(35500, $booking->pickup_due_cents);
+        $this->assertDatabaseCount('rental_charges', 0);
+        $this->assertEquals(0, $booking->rental->fresh()->admin_fee_collected_amount);
         $fee = app(AdminFeeResolver::class)->calculateForRental($booking->rental);
         $this->assertEquals(325, $fee['commissionable_total']);
         $this->assertEquals(48.75, $fee['amount']);
@@ -251,7 +253,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->get(route('amd-rent.enquiries.show', $case))->assertOk()->assertSee('Seggiolino dimostrativo');
         $this->put(route('amd-rent.enquiries.update', $case), ['revision' => 1, 'status' => 'quoted', 'delivery_fee' => 40,
             'quote_valid_until' => '2026-09-09'])->assertRedirect()->assertSessionHasNoErrors();
-        $this->get($case->publicUrl())->assertOk()->assertSee('622,00 €');
+        $this->get($case->publicUrl())->assertOk()->assertSee('684,20 €');
         DB::table('vehicle_pricelists')->where('id', 1)->update(['base_daily_cents' => 11000]);
         $review = $this->post(URL::signedRoute('public-enquiries.accept', ['reference' => $case->reference]), ['accept_quote' => 1])
             ->assertOk()->assertSee('Seggiolino dimostrativo')->assertDontSee('name="extras[]"', false);
@@ -265,6 +267,27 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->assertSame(1800, $accepted[$extra->id]['total_cents']);
         $this->assertSame(29040, $accepted[$plus->id]['total_cents']);
         $this->assertSame(18800, $accepted[$plus->id]['price_multiplier_bps']);
+    }
+
+    public function test_additional_driver_daily_supplement_is_capped_without_shortening_the_rental(): void
+    {
+        $this->offer();
+        $driver = $this->option('service', ['name' => 'Secondo conducente per tutto il noleggio',
+            'price_unit' => 'day', 'price_cents' => 900, 'covers_second_driver' => true]);
+        $page = $this->checkout(filters: ['return_at' => '2026-10-15T10:00']);
+        $extra = $page->viewData('bookingOptions')['extras'][0];
+        $this->assertSame(35, $page->viewData('car')['days']);
+        $this->assertSame(10, $extra['billed_days']);
+        $this->assertSame(9000, $extra['total_cents']);
+        $this->post(route('public-cars.booking.store', 1), $this->form($page) + [
+            'extras' => [$driver->id], 'displayed_total_cents' => 359000,
+        ])->assertStatus(303);
+        $booking = PublicBooking::sole();
+        $this->assertSame(359000, $booking->total_cents);
+        $this->assertSame(35900, $booking->online_due_cents);
+        $this->assertSame(10, $booking->quote_snapshot['selected_extras'][0]['billed_days']);
+        $this->assertSame(35, $booking->quote_snapshot['days']);
+        $this->assertNull($booking->pickup_due_cents);
     }
 
     private function option(string $kind, array $fields = []): AmdRentOption
@@ -305,6 +328,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
             'metadata' => ['booking_reference' => $booking->reference], 'livemode' => false, 'mode' => 'payment',
             'currency' => 'eur', 'amount_total' => $booking->online_due_cents, 'url' => $checkoutUrl,
         ];
+        Http::swap(new \Illuminate\Http\Client\Factory());
         Http::preventStrayRequests();
         Http::fake(['https://api.stripe.com/v1/checkout/sessions' => fn ($request) => Http::response(
             $session(PublicBooking::where('reference', $request['client_reference_id'])->firstOrFail()) + ['payment_status' => 'unpaid', 'status' => 'open']
@@ -329,6 +353,18 @@ class AmdRentOptionsTest extends PublicBookingTestCase
 
         $pdf = app(GenerateRentalContract::class)->handle($booking->rental, forceUnsigned: true);
         $this->assertFileExists($pdf->getPath());
+        $this->assertLessThan(10 * 1024 * 1024, filesize($pdf->getPath()));
+        $logo = base64_decode(explode(',', $captured['logos']['era'], 2)[1]);
+        $this->assertLessThanOrEqual(600, max(array_slice(getimagesizefromstring($logo), 0, 2)));
+        $this->assertSame(\App\Services\AmdRent\MileageTerms::CURRENT, $captured['pricing']['mileage_policy']);
+        $this->assertNull($captured['pricing']['included_km_total']);
+        $this->assertStringContainsString('Compreso negli extra prenotati: importo nel riepilogo costi.',
+            view('contracts.rental', $captured)->render());
+        $directory = getenv('ADM_ERA_LEGAL_PREVIEW_DIR');
+        if ($directory && ($resolved = realpath($directory)) && dirname($resolved) === realpath(sys_get_temp_dir())
+            && str_starts_with(basename($resolved), 'amd-legal-qa-')) {
+            copy($pdf->getPath(), $resolved.DIRECTORY_SEPARATOR.'booked-contract.pdf');
+        }
         $this->assertEquals(0, $captured['franchigie']['kasko']);
         $this->assertSame(35500, $captured['pricing_totals']['computed_total_cents']);
         $this->assertSame(0, $captured['pricing_totals']['second_driver_cents']);

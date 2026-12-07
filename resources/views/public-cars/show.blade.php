@@ -5,6 +5,7 @@
     $money = fn($cents) => number_format($cents / 100, 2, ',', '.').' €';
     $customPickup = !empty($filters['request_delivery']);
     $customReturn = $customPickup && !empty($filters['request_custom_return']);
+    $demoOptions = !empty($car['is_demo']) && isset($bookingOptions);
 @endphp
 <a class="amd-back" href="{{ route($routePrefix.'.index', $filters) }}">Torna ai risultati</a>
 @if(!$car)
@@ -19,7 +20,7 @@
 @else
     <div class="amd-page-heading"><h1>{{ $car['title'] }}</h1><p>{{ $customPickup ? 'Ritiro richiesto: '.$filters['delivery_address'] : 'Ritiro: '.$car['city'] }}</p></div>
     @if($errors->any())<div class="amd-errors" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-    <div class="amd-detail">
+    <div class="amd-detail" @if($demoOptions) data-options-layout @endif>
         <section class="amd-detail-info" aria-label="Dettagli dell’auto">
             @if(empty($filters['driver_age_band']))
                 <form method="get" action="{{ route($routePrefix.'.show', $car['id']) }}" class="amd-age-choice">
@@ -55,17 +56,39 @@
             @else<p>@unless($customPickup)Ritiro: @endunless<strong>{{ $car['city'] }}</strong>. I riferimenti della sede e del noleggiatore saranno disponibili dopo l’ordine.</p>@endif
             @unless($customPickup)<p>Riconsegna nello stesso punto di ritiro.</p>@endunless
             @if($car['description'])<h2>Informazioni sull’offerta</h2><p class="amd-description">{{ $car['description'] }}</p>@endif
-            @if(!empty($car['is_demo']) && isset($bookingOptions))
-                <p>Anteprima delle protezioni: importi e condizioni dimostrativi. Le opzioni sono mostrate per confronto; prenotazioni e pagamenti restano disabilitati.</p>
-                @include('public-cars.partials.booking-options', ['readonlyOptions' => true])
+            @if($demoOptions)
+                <p>Prova AMD Plus, seggiolino e catene da neve: il totale della simulazione si aggiorna mentre scegli. Importi e condizioni dimostrativi; prenotazioni e pagamenti restano disabilitati.</p>
+                <div data-options-base="{{ $car['total_cents'] }}" data-options-days="{{ $car['days'] }}"
+                     data-options-deposit-bps="{{ $car['customer_deposit_bps'] ?? 0 }}" data-options-preview="1"
+                     data-options-service="{{ \App\Services\AmdRent\BookingPaymentPolicy::isService($car) ? '1' : '0' }}">
+                    @include('public-cars.partials.booking-options', ['readonlyOptions' => false, 'demoOptionsPreview' => true])
+                    <div class="amd-extras-total" role="status">
+                        <p>Totale simulazione <strong data-options-total>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($car)) }}</strong></p>
+                        <p>Servizio di prenotazione (10%) <strong data-options-online>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::onlineDue($car)) }}</strong>
+                            · Noleggio e servizi <strong data-options-rental-total>{{ $money($car['total_cents']) }}</strong></p>
+                    </div>
+                </div>
             @endif
         </section>
         <aside class="amd-quote" aria-labelledby="quote-title"><h2 id="quote-title">Il tuo noleggio</h2>
             <dl class="amd-quote-lines"><div><dt>Ritiro</dt><dd>{{ \Carbon\CarbonImmutable::parse($filters['pickup_at'])->format('d/m/Y H:i') }}</dd></div><div><dt>Riconsegna</dt><dd>{{ \Carbon\CarbonImmutable::parse($filters['return_at'])->format('d/m/Y H:i') }}</dd></div><div><dt>Durata tariffata</dt><dd>{{ $car['days'] }} {{ $car['days'] === 1 ? 'giorno' : 'giorni' }}</dd></div></dl>
             @include('public-cars.partials.driver-age-summary')
-            <p>{{ $money($car['total_cents'] / max(1, $car['days'])) }} al giorno in media</p><p class="amd-total-label">{{ !empty($car['driver_age_required']) ? 'Prezzo di partenza: scegli l’età per il totale' : 'Totale noleggio'.($customPickup ? ', consegna e ritiro inclusi' : '') }}</p><strong class="amd-total">{{ $money($car['total_cents']) }}</strong><p>{{ $car['prices_include_vat'] ? 'IVA inclusa' : 'Importo di listino, IVA da verificare' }}</p>
+            <p @if($demoOptions) data-options-daily @endif>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($car) / max(1, $car['days'])) }} al giorno in media</p><p class="amd-total-label">{{ !empty($car['driver_age_required']) ? 'Prezzo di partenza: scegli l’età per il totale' : 'Totale, servizio di prenotazione incluso'.($customPickup ? ', consegna e ritiro inclusi' : '') }}</p><strong class="amd-total" @if($demoOptions) data-options-total @endif>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($car)) }}</strong><p>{{ $car['prices_include_vat'] ? 'IVA inclusa' : 'Importo di listino, IVA da verificare' }}</p>
+            @if($demoOptions)
+                @php
+                    $demoOnline = \App\Services\AmdRent\BookingPaymentPolicy::onlineDue($car);
+                    $demoBalance = \App\Services\AmdRent\BookingPaymentPolicy::pickupDue($car, $demoOnline);
+                @endphp
+                <dl class="amd-quote-lines">
+                    <div hidden data-extra-summary><dt>Protezioni ed extra scelti</dt><dd data-options-subtotal>0,00 €</dd></div>
+                    <div><dt>Noleggio e servizi</dt><dd data-options-rental-total>{{ $money($car['total_cents']) }}</dd></div>
+                    <div><dt>Servizio di prenotazione (10%)</dt><dd data-options-online>{{ $money($demoOnline) }}</dd></div>
+                    <div><dt>Presso il noleggiatore</dt><dd data-options-balance>@if($demoBalance === null)Primo periodo al ritiro, successivi ogni 30 giorni o secondo accordi scritti.@else{{ $money($demoBalance) }}@endif</dd></div>
+                </dl>
+            @endif
             @include('public-cars.partials.mileage-deposit-summary')
-            @if(isset($filters['budget']) && $car['total_cents'] > round((float)$filters['budget'] * 100))<p class="amd-errors" role="status">Il prezzo aggiornato supera il budget indicato. Puoi modificare la ricerca.</p>@endif
+            @include('public-cars.partials.payment-description')
+            @if(isset($filters['budget']) && \App\Services\AmdRent\BookingPaymentPolicy::customerTotal($car) > round((float)$filters['budget'] * 100))<p class="amd-errors" role="status">Il prezzo aggiornato supera il budget indicato. Puoi modificare la ricerca.</p>@endif
             <p class="amd-availability">{{ !empty($car['is_demo']) ? 'Disponibilità dimostrativa per il periodo selezionato.' : ($customPickup ? 'Richiedi conferma per auto e appuntamenti.' : 'Disponibile per il periodo selezionato.') }}</p>
             @if(!empty($car['is_demo']))
                 <p class="amd-account-notice">Auto dimostrativa. Copertura e prezzi sono una simulazione; prenotazioni, richieste e pagamenti sono disabilitati.</p>
@@ -93,7 +116,7 @@
             @elseif($customPickup)
                 <small>Invii prima la richiesta completa. Pagherai soltanto dopo la conferma di disponibilità.</small>
             @elseif(!$preview)
-                <small>@if($car['customer_deposit_bps'] === 0) Pagamento al ritiro. Nessun addebito online. @else Versi il {{ \App\Services\AmdRent\CustomerDeposit::label($car['customer_deposit_bps']) }} online. Conferma dopo il pagamento verificato; saldo al ritiro. @endif</small>
+                <small>@if($car['customer_deposit_bps'] === 0) Pagamento al ritiro. Nessun addebito online. @else Versi online il 10% aggiuntivo per il servizio di prenotazione. Il noleggio si paga presso il noleggiatore, secondo le condizioni indicate. @endif</small>
             @endif
         </aside>
     </div>

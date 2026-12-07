@@ -78,9 +78,9 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
         $this->assertSame(11000, $case->booking_context['car']['total_cents']);
         $this->actingAs($this->publisher());
         $this->get(route('amd-rent.enquiries.show', $case))->assertOk()
-            ->assertSee('Totale richiesto dal cliente')->assertSee('110,00 €');
+            ->assertSee('Totale richiesto dal cliente')->assertSee('121,00 €');
 
-        foreach ([35 => '125,00 €', 0 => '90,00 €'] as $fee => $total) {
+        foreach ([35 => '137,50 €', 0 => '99,00 €'] as $fee => $total) {
             $this->put(route('amd-rent.enquiries.update', $case), [
                 'revision' => $case->fresh()->revision, 'status' => 'quoted',
                 'delivery_fee' => $fee, 'quote_valid_until' => now()->addDay()->toDateString(),
@@ -88,7 +88,7 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
             ])->assertRedirect()->assertSessionHasNoErrors();
 
             $this->get(route('amd-rent.enquiries.show', $case))->assertOk()
-                ->assertSee('Totale della proposta al cliente')->assertSee($total)->assertDontSee('110,00 €');
+                ->assertSee('Totale della proposta al cliente')->assertSee($total)->assertDontSee('121,00 €');
             $this->get($case->publicUrl())->assertOk()->assertSee('La tua proposta: '.$total);
             $this->assertSame(11000, $case->fresh()->booking_context['car']['total_cents']);
         }
@@ -98,7 +98,7 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
 
     private function car(int $id, int $organization, int $daily, ?int $package, string $segment = 'Citycar', float $radius = 20): PublicDeliveryLocation
     {
-        $group = VehicleProduct::firstOrCreate(['name_key' => mb_strtolower($segment)], ['name' => $segment]);
+        $group = VehicleProduct::firstOrCreate(['name_key' => mb_strtolower($segment)], ['name' => $segment, 'public_rental_category' => 'standard']);
         $this->offer($id, $organization, ['base_daily_cents' => $daily], ['vehicle_product_id' => $group->id]);
         if ($organization !== 1) DB::table('vehicle_assignments')->insert([
             'vehicle_id' => $id, 'renter_org_id' => $organization, 'start_at' => '2026-09-01', 'end_at' => null,
@@ -145,13 +145,13 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
         $filters = $this->trip();
         $page = $this->get(route('public-cars.index', $filters))->assertOk()
             ->assertViewHas('results', fn ($cars) => $cars->pluck('id')->all() === [2, 3])
-            ->assertSee('130,00 €')->assertSee('43,33 € al giorno in media')
+            ->assertSee('143,00 €')->assertSee('47,67 € al giorno in media')
             ->assertDontSee('name="supplier"', false)->assertDontSee('Noleggiatore di prova')
             ->assertDontSee('Altro noleggiatore di prova');
         $this->assertSame(13000, $page->viewData('results')->first()['total_cents']);
         $this->get(route('public-cars.index', $filters + ['segment' => 'citycar', 'supplier' => 1]))->assertOk()
             ->assertViewHas('results', fn ($cars) => $cars->pluck('id')->all() === [2]);
-        $this->get(route('public-cars.index', $filters + ['budget' => '129.99']))->assertOk()
+        $this->get(route('public-cars.index', $filters + ['budget' => '142.99']))->assertOk()
             ->assertViewHas('results', fn ($cars) => $cars->isEmpty());
         Http::assertNothingSent();
     }
@@ -178,7 +178,7 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
 
         $firstRental = DB::table('rentals')->insertGetId(['organization_id' => 1, 'vehicle_id' => 1,
             'status' => 'reserved', 'planned_pickup_at' => '2026-09-11', 'planned_return_at' => '2026-09-12']);
-        $this->get($url)->assertOk()->assertSee('Fiat Panda')->assertSee('130,00 €')
+        $this->get($url)->assertOk()->assertSee('Fiat Panda')->assertSee('143,00 €')
             ->assertViewHas('results', fn ($cars) => $cars->pluck('vehicle_id')->all() === [2]);
         $this->get(route('public-cars.show', ['pricelist' => 1] + $filters))->assertOk()
             ->assertViewHas('car', null)->assertSee('La disponibilità è cambiata');
@@ -190,7 +190,7 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
             'status' => 'reserved', 'planned_pickup_at' => '2026-09-11', 'planned_return_at' => '2026-09-12']);
         $this->get($url)->assertOk()->assertViewHas('results', fn ($cars) => $cars->isEmpty());
         DB::table('rentals')->where('id', $firstRental)->update(['status' => 'cancelled']);
-        $this->get($url)->assertOk()->assertSee('100,00 €')
+        $this->get($url)->assertOk()->assertSee('110,00 €')
             ->assertViewHas('results', fn ($cars) => $cars->pluck('vehicle_id')->all() === [1]);
         Http::assertNothingSent();
     }
@@ -284,17 +284,17 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
             'delivery_fee' => 30, 'quote_valid_until' => '2026-09-09', 'confirm_custom_return' => 1])->assertRedirect()->assertSessionHasNoErrors();
         $service->update(['custom_delivery_fee_cents' => 9000]);
         $page = $this->post(URL::signedRoute('public-enquiries.accept', ['reference' => $case->reference]), ['accept_quote' => 1])->assertOk()
-            ->assertDontSee('Supplemento consegna')->assertSee('110,00 € al giorno in media')
+            ->assertDontSee('Supplemento consegna')->assertSee('121,00 € al giorno in media')
             ->assertSee('Torna alla proposta')->assertDontSee('Torna all’auto');
         $document = new \DOMDocument();
         $document->loadHTML($page->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
         $backLink = (new \DOMXPath($document))->query('//a[normalize-space(.)="Torna alla proposta"]')->item(0);
         $this->get($backLink->getAttribute('href'))->assertOk()->assertViewIs('public-cars.enquiry')
             ->assertSee('Hotel dimostrativo, indirizzo di prova')->assertSee('Aeroporto dimostrativo, partenze')
-            ->assertSee('330,00 €');
+            ->assertSee('363,00 €');
         $car = $page->viewData('car');
         $this->assertSame(33000, $car['total_cents']);
-        $this->assertSame(0, DeliveryQuotes::onlineDue($car));
+        $this->assertSame(3300, DeliveryQuotes::onlineDue($car));
         $this->assertSame(1500, $car['commission_bps']);
         $newPage = $this->get(route('public-cars.booking.create', ['pricelist' => 1] + $this->trip(true)))->assertOk();
         $this->assertSame(2550, $newPage->viewData('car')['commission_bps']);
@@ -311,7 +311,7 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
         $this->post(route('public-cars.booking.store', 1), $this->form($this->trip(true)))->assertStatus(303);
         $case = AmdRentEnquiry::sole();
         $context = $case->booking_context;
-        unset($context['car']['commission_bps'], $context['car']['customer_deposit_bps']);
+        unset($context['car']['commission_bps'], $context['car']['customer_deposit_bps'], $context['car']['customer_payment_policy']);
         $case->update(['booking_context' => $context, 'status' => 'quoted', 'quote_expires_at' => now()->addDay()]);
         DB::table('amd_rent_settings')->insert(['id' => 1, 'commission_bps' => 3500, 'delivery_commission_bps' => 1000]);
         $page = $this->post(URL::signedRoute('public-enquiries.accept', ['reference' => $case->reference]), ['accept_quote' => 1])->assertOk();

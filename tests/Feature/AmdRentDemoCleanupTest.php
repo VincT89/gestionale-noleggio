@@ -103,6 +103,96 @@ class AmdRentDemoCleanupTest extends PublicBookingTestCase
         return DB::table('vehicles')->where('notes', DemoFleet::marker(4, 'vehicle', 1))->first();
     }
 
+    private function readyFixture(): array
+    {
+        $location = DB::table('locations')->insertGetId(['organization_id' => 4, 'name' => 'DEMO - Sede artificiale pronta',
+            'city' => 'Bari', 'country_code' => 'IT', 'notes' => DemoFleet::marker(4, 'location', 'ready-v1-bari')]);
+        $manifest = ['ready_demo' => 1, 'options' => [], 'vehicles' => [], 'places' => []];
+        foreach (['standard', 'suv', 'luxury'] as $category) {
+            $product = DB::table('vehicle_products')->insertGetId(['name' => 'DEMO 4 - Artificiale '.$category,
+                'name_key' => 'demo 4 - artificiale '.$category, 'public_rental_category' => $category,
+                'description' => DemoFleet::marker(4, 'product', hash('sha256', 'ready-v1-'.$category))]);
+            for ($index = 1; $index <= 10; $index++) {
+                $slot = $category.'-'.str_pad((string) $index, 2, '0', STR_PAD_LEFT);
+                $key = 'ready-v1-'.$slot;
+                $marker = DemoFleet::marker(4, 'vehicle', $key);
+                $vehicle = DB::table('vehicles')->insertGetId(['admin_organization_id' => 4, 'default_pickup_location_id' => $location,
+                    'vehicle_product_id' => $product, 'make' => 'Marca artificiale', 'model' => 'Modello '.$slot,
+                    'plate' => 'DEMO'.strtoupper(substr(hash('sha256', $marker), 0, 12)), 'vin' => null, 'notes' => $marker]);
+                $pricelist = DB::table('vehicle_pricelists')->insertGetId(['vehicle_id' => $vehicle, 'renter_org_id' => 4,
+                    'base_daily_cents' => 10000, 'km_included_per_day' => 100, 'extra_km_cents' => 30,
+                    'notes' => DemoFleet::marker(4, 'price', $key)]);
+                DB::table('vehicle_assignments')->insert(['vehicle_id' => $vehicle, 'renter_org_id' => 4,
+                    'start_at' => now(), 'status' => 'active', 'notes' => DemoFleet::marker(4, 'assignment', $key)]);
+                DB::table('vehicle_states')->insert(['vehicle_id' => $vehicle, 'state' => 'assigned', 'started_at' => now()]);
+                $manifest['vehicles'][$slot] = compact('vehicle', 'product', 'pricelist');
+            }
+        }
+        foreach (\App\Domain\Rentals\PublicPickupDirectory::BARI_GROUPS as $group => $definition) {
+            $attributes = ['name' => 'DEMO 4 - '.$definition['name'], 'city' => 'Bari', 'kind' => $definition['kind'],
+                'country_code' => 'IT', 'address_line' => DemoPickupGroups::ADDRESS];
+            $place = DB::table('public_pickup_places')->insertGetId($attributes + ['identity_key' => \App\Models\PublicPickupPlace::identity($attributes)]);
+            $delivery = DB::table('public_delivery_locations')->insertGetId(['organization_id' => 4, 'location_id' => $location,
+                'public_pickup_place_id' => $place, 'is_active' => true, 'custom_delivery_enabled' => true,
+                'delivery_origin_location_id' => $location, 'delivery_area' => DemoMap::NOTICE, 'custom_delivery_fee_cents' => 0]);
+            $manifest['places'][$group] = compact('place', 'delivery');
+        }
+        DB::table('locations')->where('id', $location)->update(['notes' => DemoFleet::marker(4, 'location', 'ready-v1-bari')."\n".json_encode($manifest, JSON_THROW_ON_ERROR)]);
+
+        return ['location' => $location, 'manifest' => $manifest];
+    }
+
+    public function test_synthetic_ready_fleet_is_recognized_and_cleanup_preserves_every_original(): void
+    {
+        $original = $this->snapshot(); $files = $this->files();
+        $this->readyFixture();
+        $cleanup = app(DemoCleanup::class);
+        $plan = $cleanup->preview(4);
+        $this->assertSame([], $plan['errors']);
+        $this->assertCount(30, $plan['ids']['vehicles']);
+        $this->assertCount(3, $plan['ids']['vehicle_products']);
+        $this->assertCount(30, $plan['ids']['vehicle_pricelists']);
+        $this->assertCount(3, $plan['ids']['public_pickup_places']);
+        $this->assertCount(1, $plan['ids']['locations']);
+        $cleanup->apply(4, $plan['fingerprint']);
+        foreach ($original['organizations'] as &$organization) {
+            if ((int) $organization['id'] !== 4) continue;
+            $organization['is_active'] = 0;
+            $organization['updated_at'] = now()->toDateTimeString();
+        }
+        unset($organization);
+        $this->assertSame($original, $this->snapshot());
+        foreach ($plan['ids'] as $table => $ids) {
+            if ($ids !== []) $this->assertSame(0, DB::table($table)->whereIn('id', $ids)->count(), $table.' synthetic rows remain');
+        }
+        $this->assertSame($files, $this->files());
+        $this->assertTrue($cleanup->preview(4)['empty']);
+    }
+
+    public function test_unknown_ready_vehicle_suffix_is_rejected_even_with_a_matching_plate(): void
+    {
+        $fixture = $this->readyFixture();
+        foreach (['ready-v1-standard-00', 'ready-v1-standard-11', 'ready-v1-standard-1', 'ready-v1-standard-01-extra'] as $suffix) {
+            $marker = DemoFleet::marker(4, 'vehicle', $suffix);
+            DB::table('vehicles')->where('id', $fixture['manifest']['vehicles']['standard-01']['vehicle'])->update([
+                'notes' => $marker, 'plate' => 'DEMO'.strtoupper(substr(hash('sha256', $marker), 0, 12)),
+            ]);
+            $this->assertBlocked();
+        }
+    }
+
+    public function test_ready_location_rejects_an_unknown_namespace_or_invalid_manifest(): void
+    {
+        $fixture = $this->readyFixture();
+        foreach ([DemoFleet::marker(4, 'location', 'ready-v1-bari-extra')."\n".json_encode($fixture['manifest'], JSON_THROW_ON_ERROR),
+            DemoFleet::marker(4, 'location', 'ready-v1-bari'),
+            DemoFleet::marker(4, 'location', 'ready-v1-bari')."\n{invalid-json}",
+            DemoFleet::marker(4, 'location', 'ready-v1-bari')."\n".json_encode(array_replace($fixture['manifest'], ['ready_demo' => 2]), JSON_THROW_ON_ERROR)] as $notes) {
+            DB::table('locations')->where('id', $fixture['location'])->update(['notes' => $notes]);
+            $this->assertBlocked();
+        }
+    }
+
     private function assertBlocked(): void
     {
         $before = $this->snapshot(); $files = $this->files();
@@ -464,8 +554,15 @@ class AmdRentDemoCleanupTest extends PublicBookingTestCase
     public function test_public_search_hides_the_demo_after_deactivation_and_preserves_real_offers(): void
     {
         $this->prepare();
+        /** This visibility scenario uses demo tariffs explicitly reviewed for the current age bands. */
+        foreach (\App\Models\VehiclePricelist::where('renter_org_id', 4)->get() as $price) {
+            $price->update(['driver_age_supplements' => array_replace($price->driver_age_supplements ?? [], [
+                '_public_age_policy' => \App\Services\AmdRent\DriverAgePricing::CURRENT,
+                'age_24_plus' => ['amount_cents' => 0, 'unit' => 'rental'],
+            ])]);
+        }
         $search = app(\App\Domain\Rentals\PublicVehicleSearch::class);
-        $filters = $this->period(['driver_age_band' => 'over_21']);
+        $filters = $this->period();
         $demo = fn () => $search->search(\App\Models\VehiclePricelist::forPublicRental()->where('renter_org_id', 4), $filters);
         $real = fn () => $search->search(\App\Models\VehiclePricelist::forPublicRental()->where('renter_org_id', 2), $filters)->all();
         $this->assertCount(3, $demo()); $originals = $real(); $this->assertNotEmpty($originals);

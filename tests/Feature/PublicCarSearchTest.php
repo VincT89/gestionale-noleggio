@@ -75,17 +75,17 @@ class PublicCarSearchTest extends PublicCarsTestCase
         $quote = $pricing->quote(VehiclePricelist::findOrFail(1), $start, $end);
         $eagerQuote = $pricing->quote(VehiclePricelist::with(['seasons', 'tiers', 'vehicle'])->findOrFail(1), $start, $end);
         $this->assertSame($quote, $eagerQuote);
-        // Thu/Fri: 110 EUR each; Sat: 135 EUR. Three-day discount 10% = 319.50 EUR.
+        /** The rental is 319.50 EUR; the customer's budget also includes the 10% booking service. */
         $this->assertSame(31950, $quote['total']);
         $this->assertSame(50000, $quote['deposit']);
-        $this->get($this->url(['budget' => '319,50']))->assertOk()->assertViewHas('results', fn ($r) => $r->pluck('id')->all() === [$offer->id])->assertSee('319,50 €');
-        $this->get($this->url(['budget' => '319.49']))->assertOk()->assertViewHas('results', fn ($r) => $r->total() === 0);
+        $this->get($this->url(['budget' => '351,45']))->assertOk()->assertViewHas('results', fn ($r) => $r->pluck('id')->all() === [$offer->id])->assertSee('351,45 €');
+        $this->get($this->url(['budget' => '351.44']))->assertOk()->assertViewHas('results', fn ($r) => $r->total() === 0);
     }
 
     public function test_locality_and_car_filters_use_actual_vehicle_attributes(): void
     {
         $this->offer();
-        $segment = \App\Models\VehicleProduct::create(['name' => 'Van']);
+        $segment = \App\Models\VehicleProduct::create(['name' => 'Van', 'public_rental_category' => 'standard']);
         $matching = $this->offer(2, vehicle: ['make' => 'Opel', 'model' => 'Vivaro', 'seats' => 9, 'fuel_type' => 'diesel', 'transmission' => 'automatic', 'segment' => 'Legacy value', 'vehicle_product_id' => $segment->id]);
         $this->get($this->url(['city' => 'Bari', 'q' => '  Opel Vivaro ', 'seats' => 7, 'fuel_type' => 'diesel', 'transmission' => 'automatic', 'segment' => 'Van']))
             ->assertOk()->assertViewHas('results', fn ($r) => $r->pluck('id')->all() === [$matching->id]);
@@ -104,7 +104,7 @@ class PublicCarSearchTest extends PublicCarsTestCase
 
     public function test_case_variants_share_a_filter_without_modifying_the_source_data(): void
     {
-        $segment = \App\Models\VehicleProduct::create(['name' => 'SUV']);
+        $segment = \App\Models\VehicleProduct::create(['name' => 'SUV', 'public_rental_category' => 'suv']);
         $a = $this->offer(vehicle: ['segment' => 'SUV', 'vehicle_product_id' => $segment->id]);
         $b = $this->offer(2, vehicle: ['segment' => 'Suv', 'vehicle_product_id' => $segment->id]);
         $this->get($this->url(['city' => 'BARI', 'segment' => 'suv']))->assertOk()
@@ -118,7 +118,7 @@ class PublicCarSearchTest extends PublicCarsTestCase
         config()->set('public_cars.per_page', 3);
         for ($i = 1; $i <= 8; $i++) $this->offer($i, price: ['base_daily_cents' => $i * 1000]);
         DB::table('vehicle_blocks')->insert(['vehicle_id' => 1, 'status' => 'active', 'start_at' => '2026-09-01', 'end_at' => null]);
-        $this->get($this->url(['budget' => '180', 'sort' => 'price_desc', 'page' => 2]))->assertOk()
+        $this->get($this->url(['budget' => '198', 'sort' => 'price_desc', 'page' => 2]))->assertOk()
             ->assertViewHas('results', fn ($r) => $r->total() === 5 && $r->pluck('id')->all() === [3, 2])
             ->assertSee('Pagina 2 di 2');
     }
@@ -126,12 +126,12 @@ class PublicCarSearchTest extends PublicCarsTestCase
     public function test_opening_a_result_rechecks_current_availability_and_price(): void
     {
         $offer = $this->offer();
-        $url = route('public-cars.show', ['pricelist' => $offer->id] + $this->period(['budget' => '300']));
-        $this->get($url)->assertOk()->assertSee('300,00 €')->assertSee('Prenota questa auto');
+        $url = route('public-cars.show', ['pricelist' => $offer->id] + $this->period(['budget' => '330']));
+        $this->get($url)->assertOk()->assertSee('330,00 €')->assertSee('Prenota questa auto');
         DB::table('vehicle_pricelists')->where('id', 1)->update(['base_daily_cents' => 11000]);
-        $this->get($url)->assertOk()->assertSee('330,00 €')->assertSee('Il prezzo aggiornato supera il budget indicato.');
+        $this->get($url)->assertOk()->assertSee('363,00 €')->assertSee('Il prezzo aggiornato supera il budget indicato.');
         DB::table('rentals')->insert(['vehicle_id' => 1, 'status' => 'reserved', 'planned_pickup_at' => '2026-09-11', 'planned_return_at' => '2026-09-12']);
-        $this->get($url)->assertOk()->assertSee('La disponibilità è cambiata')->assertDontSee('330,00 €')->assertDontSee('Prenota questa auto');
+        $this->get($url)->assertOk()->assertSee('La disponibilità è cambiata')->assertDontSee('363,00 €')->assertDontSee('Prenota questa auto');
     }
 
     public function test_invalid_periods_and_filters_return_useful_errors(): void
@@ -159,7 +159,9 @@ class PublicCarSearchTest extends PublicCarsTestCase
         $this->assertSame([
             'id','is_demo','vehicle_id','title','year','segment','seats','transmission','fuel','organization','location','public_location','city','address',
             'description','has_photo','photo_is_reference','total_cents','days','deposit_cents','km_per_day','extra_km_cents','prices_include_vat',
-            'place_id','pickup_location_id','supplier_id','custom_delivery_enabled','delivery_area','product_id','product_name','commission_bps','customer_deposit_bps',
+            'place_id','pickup_location_id','supplier_id','custom_delivery_enabled','delivery_area','product_id','product_name',
+            'driver_age_policy','minimum_driver_age','rental_category','driver_age_required','vehicle_rental_total_cents','driver_age',
+            'commission_bps','customer_payment_policy','customer_deposit_bps','mileage_policy','monthly_km_limit',
         ], array_keys($result));
     }
 

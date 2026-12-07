@@ -111,6 +111,7 @@ abstract class PublicCarsTestCase extends TestCase
         (require database_path('migrations/2026_09_08_120000_create_public_rental_offers_table.php'))->up();
         (require database_path('migrations/2026_09_15_100000_create_public_pickup_places_table.php'))->up();
         (require database_path('migrations/2026_09_15_120000_create_vehicle_products_table.php'))->up();
+        (require database_path('migrations/2026_12_04_120000_add_public_rental_category_to_vehicle_products_table.php'))->up();
         (require database_path('migrations/2026_10_02_120000_add_custom_delivery_coverage.php'))->up();
         (require database_path('migrations/2026_10_07_120000_add_custom_delivery_package_fee.php'))->up();
 
@@ -132,6 +133,13 @@ abstract class PublicCarsTestCase extends TestCase
 
     protected function offer(int $id = 1, int $organization = 1, array $price = [], array $vehicle = [], array $offer = []): PublicRentalOffer
     {
+        if (!array_key_exists('vehicle_product_id', $vehicle)) {
+            /** A distinct artificial classified segment preserves tests that compare different vehicles. */
+            $vehicle['vehicle_product_id'] = DB::table('vehicle_products')->insertGetId([
+                'name' => 'Segmento artificiale '.$id, 'name_key' => 'segmento artificiale '.$id,
+                'public_rental_category' => 'standard',
+            ]);
+        }
         DB::table('vehicles')->insert(array_replace([
             'id' => $id, 'admin_organization_id' => 1, 'default_pickup_location_id' => $organization,
             'plate' => 'TESTPLATE'.$id, 'vin' => 'PRIVATE-VIN-'.$id, 'make' => 'MarcaTest', 'model' => 'ModelloTest '.$id,
@@ -161,12 +169,13 @@ abstract class PublicCarsTestCase extends TestCase
 
     protected function period(array $overrides = []): array
     {
-        return array_replace(['pickup_at' => '2026-09-10T10:00', 'return_at' => '2026-09-13T10:00'], $overrides);
+        return array_replace(['pickup_at' => '2026-09-10T10:00', 'return_at' => '2026-09-13T10:00', 'driver_age_band' => 'age_24_plus'], $overrides);
     }
 
     protected function bookingDetailsFixture(): array
     {
-        return ['booking_customer_type' => 'private', 'driver_age_band' => 'over_21', 'birthdate' => '1980-01-01', 'accept_privacy' => 1,
+        return ['booking_customer_type' => 'private', 'driver_age_band' => 'age_24_plus', 'birthdate' => '1980-01-01', 'accept_privacy' => 1,
+            'accept_conditions' => 1, 'legal_documents_version' => app(\App\Services\LegalDocuments::class)->currentBookingVersion(),
             'tax_code' => 'RSSMRA80A01H501U', 'billing_address' => 'Indirizzo dimostrativo',
             'billing_city' => 'Bari', 'billing_postal_code' => '70100', 'billing_country' => 'IT'];
     }

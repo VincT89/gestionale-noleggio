@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\{AmdRentOption, Organization, Vehicle, VehiclePricelist};
-use App\Services\AmdRent\{DemoFleet, DemoMap};
+use App\Services\AmdRent\{DemoFleet, DemoMap, DriverAgePricing};
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -48,7 +48,8 @@ class PrepareAmdRentDemoInsurance extends Command
             $this->table(['ID DEMO', 'Noleggiatore', 'Auto demo', 'Listini attivi', 'Listini non demo o da verificare'], $rows);
             $this->line('Obiettivo: almeno '.$minimum.' auto demo. Le eventuali nuove copie riprendono un’auto demo attiva, con targa distinta e tariffa dimostrativa di 100 EUR/giorno. Tariffe, chilometri e cauzioni già configurati restano invariati.');
             $this->line('Esempio: Standard RCA 1.500 EUR e furto 3.000 EUR; Plus RCA 500 EUR e furto 1.500 EUR. Tariffa auto con Plus: moltiplicatore 1,88.');
-            $this->line('Nuovi esempi demo: Kasko base 1.000 EUR se mancante, Standard ×3 e Plus ×1,5; età 18–21 anni +10 EUR/giorno, oltre 21 anni +0 EUR.');
+            $this->line('Nuovi esempi demo: Kasko base 1.000 EUR se mancante, Standard ×3 e Plus ×1,5; età 21 anni +10 EUR/giorno, 22–23 anni e 24 anni o più senza supplemento.');
+            $this->line('Standard e SUV richiedono almeno 21 anni, Luxury e speciali 24 anni. La categoria va scelta esplicitamente dall’Admin nei segmenti; il comando non assegna categorie mancanti e non converte supplementi già configurati.');
             $this->line('Accessori demo: catene da neve 10 EUR/noleggio e seggiolino 5 EUR/giorno. Tutti gli importi sono dimostrativi e modificabili dall’Admin in ERA.');
             if (!$this->option('apply')) {
                 $this->info('Solo lettura. Per aggiungere i dati dimostrativi: amd-rent:demo-insurance ID --apply');
@@ -106,8 +107,7 @@ class PrepareAmdRentDemoInsurance extends Command
             if (mb_strlen($notes) > 255) throw new RuntimeException('Note troppo lunghe sul listino demo '.$price->id.'. Nessuna modifica applicata.');
             /** The marker prevents a later run from resetting supplements deliberately cleared by the Admin. */
             if ($price->driver_age_supplements === null && $price->version === 1) {
-                $price->driver_age_supplements = ['18_21' => ['amount_cents' => 1000, 'unit' => 'day'],
-                    'over_21' => ['amount_cents' => 0, 'unit' => 'rental']];
+                $price->driver_age_supplements = $this->newDemoAgeSettings();
             }
             $price->notes = $notes;
             $price->save();
@@ -145,6 +145,12 @@ class PrepareAmdRentDemoInsurance extends Command
         return ['prices' => $count, 'coverages' => $coverages, 'services' => $services];
     }
 
+    private function newDemoAgeSettings(): array
+    {
+        /** These are explicit examples for new demo settings, never a conversion of existing age supplements. */
+        return \App\Services\AmdRent\DemoReadyDefaults::ageSettings();
+    }
+
     private function completeCars(Organization $organization, \Illuminate\Support\Collection $prices, int $minimum): int
     {
         $active = $prices->filter(fn ($price) => $price->status === 'active' && $price->vehicle->is_active);
@@ -173,6 +179,7 @@ class PrepareAmdRentDemoInsurance extends Command
             unset($price['id'], $price['deleted_at']);
             $price = array_replace($price, ['vehicle_id' => $vehicleId, 'name' => 'DEMO - Tariffa dimostrativa',
                 'base_daily_cents' => 10000, 'weekend_pct' => 0, 'version' => 1,
+                'driver_age_supplements' => json_encode($this->newDemoAgeSettings(), JSON_THROW_ON_ERROR),
                 'published_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
             if (array_key_exists('notes', $price)) $price['notes'] = DemoFleet::marker($organization->id, 'price', 'insurance-preview-'.$index);
             DB::table('vehicle_pricelists')->insert($price);

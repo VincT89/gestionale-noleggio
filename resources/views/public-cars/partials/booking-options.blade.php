@@ -79,7 +79,7 @@
         @endif
         @endforeach
         @unless($readonlyOptions ?? false)
-            <noscript><p>Se selezioni degli extra, vedrai il totale aggiornato prima di confermare il pagamento o la richiesta.</p></noscript>
+            <noscript><p>{{ ($demoOptionsPreview ?? false) ? 'Attiva JavaScript per simulare la scelta di protezioni ed extra e vedere il totale aggiornato.' : 'Se selezioni degli extra, vedrai il totale aggiornato prima di confermare il pagamento o la richiesta.' }}</p></noscript>
         @endunless
     @endif
 </section>

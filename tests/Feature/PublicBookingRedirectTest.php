@@ -56,7 +56,6 @@ class PublicBookingRedirectTest extends PublicBookingTestCase
 
     public function test_changed_price_returns_to_form_and_requires_accepting_updated_conditions(): void
     {
-        config(['amd_rent.payment_mode' => 'pickup']);
         $data = $this->form();
         DB::table('vehicle_pricelists')->where('id', 1)->update(['deposit_cents' => 60000]);
         $this->post(route('public-cars.booking.store', 1), $data)->assertRedirect($this->formUrl())->assertSessionHasErrors('booking');
@@ -67,7 +66,9 @@ class PublicBookingRedirectTest extends PublicBookingTestCase
     public function test_invalid_checkout_token_ignores_previous_image_and_forged_return_url(): void
     {
         $data = array_replace($this->form(), ['checkout_token' => 'invalid', 'return_url' => 'https://example.invalid']);
-        $this->post(route('public-cars.booking.store', 1), $data)->assertRedirect($this->formUrl())->assertSessionHasErrors('checkout_token');
+        $fallback = route('public-cars.booking.create', ['pricelist' => 1]
+            + array_intersect_key($this->period(), array_flip(['pickup_at', 'return_at'])));
+        $this->post(route('public-cars.booking.store', 1), $data)->assertRedirect($fallback)->assertSessionHasErrors('checkout_token');
     }
 
     public function test_custom_delivery_validation_returns_to_form_and_keeps_requested_address(): void
@@ -91,6 +92,7 @@ class PublicBookingRedirectTest extends PublicBookingTestCase
         $data = $this->form() + ['request_delivery' => 1, 'delivery_address' => 'Hotel dimostrativo, via di prova 10, Bari'];
         // A proposal saved before geographic pickup was introduced must remain usable.
         $car = $this->get($this->formUrl())->assertOk()->viewData('car');
+        $car['legal_documents'] = app(\App\Services\LegalDocuments::class)->bookingSnapshot();
         $case = AmdRentEnquiry::create(['reference' => 'CON-LEGACY', 'type' => 'delivery', 'organization_id' => 1,
             'customer_name' => 'Cliente Dimostrativo', 'email' => $data['email'], 'phone' => $data['phone'],
             'delivery_address' => $data['delivery_address'], 'vehicle_request' => $car['title'],
@@ -104,6 +106,14 @@ class PublicBookingRedirectTest extends PublicBookingTestCase
         $this->assertSame($case->publicUrl(), app(\App\Services\AmdRent\PublicBookingNavigation::class)->consume(request()));
         $data = array_replace($data, $page->viewData('filters'), ['request_delivery' => 0, 'checkout_token' => $page->viewData('checkoutToken')]);
         $this->get(route('public-cars.photo', 1))->assertOk();
+        $this->post(route('public-cars.booking.store', 1), array_replace($data, ['accept_conditions' => 0]))
+            ->assertRedirect($case->publicUrl())->assertSessionHasErrors('accept_conditions');
+        $this->assertDatabaseCount('public_bookings', 0);
+        $this->assertDatabaseCount('rentals', 0);
+        $this->post(route('public-cars.booking.store', 1), array_replace($data, ['legal_documents_version' => 'tampered-version']))
+            ->assertRedirect($case->publicUrl())->assertSessionHasErrors('accept_conditions');
+        $this->assertDatabaseCount('public_bookings', 0);
+        $this->assertDatabaseCount('rentals', 0);
         $this->post(route('public-cars.booking.store', 1), array_replace($data, ['email' => 'invalid']))
             ->assertRedirect($case->publicUrl())->assertSessionHasErrors('email');
         $this->post(route('public-cars.booking.store', 1), $data)->assertRedirect($case->publicUrl())->assertSessionHasErrors('booking');
@@ -113,7 +123,9 @@ class PublicBookingRedirectTest extends PublicBookingTestCase
 
         // A token from a different session must not disclose the signed delivery summary.
         $this->flushSession();
-        $this->post(route('public-cars.booking.store', 1), $data)->assertRedirect(route('public-cars.booking.create', ['pricelist' => 1] + $page->viewData('filters')))
+        $fallback = route('public-cars.booking.create', ['pricelist' => 1]
+            + array_intersect_key($page->viewData('filters'), array_flip(['pickup_at', 'return_at', 'place_id'])));
+        $this->post(route('public-cars.booking.store', 1), $data)->assertRedirect($fallback)
             ->assertSessionHasErrors('checkout_token');
     }
 

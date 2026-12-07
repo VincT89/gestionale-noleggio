@@ -29,6 +29,9 @@ class Commission
 
     public static function collectedCents(\App\Models\PublicBooking $booking): int
     {
+        /** The customer's separately invoiced service does not collect the rental company's commission. */
+        if (BookingPaymentPolicy::isService($booking->quote_snapshot ?? [])) return 0;
+
         return min(self::earnedCents($booking), max(0, $booking->online_paid_cents - $booking->refunded_cents));
     }
 

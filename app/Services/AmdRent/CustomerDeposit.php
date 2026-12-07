@@ -4,7 +4,8 @@ namespace App\Services\AmdRent;
 
 class CustomerDeposit
 {
-    public const BPS = 1500;
+    /** New quotes charge a separate booking service; accepted snapshots retain their own rate. */
+    public const BPS = 1000;
 
     public static function currentBps(): int
     {

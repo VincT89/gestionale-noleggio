@@ -651,3 +651,25 @@ small { font-size: 13px; line-height: 1.5; }
     .amd-car-price { padding: 20px; }
     .amd-delivery-feature-copy { padding: 20px; }
 }
+
+/** Explicit areas keep later home-page grid rules from moving the age field or search button. */
+#car-search .amd-search-primary { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.05fr) minmax(128px, .7fr); grid-template-areas: "place pickup return age submit"; gap: 16px; align-items: start; }
+#car-search .amd-place-field { grid-area: place; }
+#car-search .amd-search-pickup-field { grid-area: pickup; }
+#car-search .amd-search-return-field { grid-area: return; }
+#car-search .amd-search-age-field { grid-area: age; }
+#car-search .amd-search-submit { grid-area: submit; width: 100%; min-width: 0; margin: 28px 0 0; padding-inline: 16px; white-space: nowrap; justify-self: stretch; }
+#car-search .amd-search-primary input, #car-search .amd-search-primary select { max-width: 100%; min-inline-size: 0; }
+#car-search .amd-search-guidance { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 12px; color: var(--amd-muted); }
+#car-search .amd-search-guidance small { max-width: 580px; }
+#car-search .amd-search-delivery-choice { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0 0; font-size: 14px; font-weight: 400; line-height: 1.5; cursor: pointer; }
+#car-search .amd-search-delivery-choice input { flex: 0 0 20px; width: 20px; height: 20px; padding: 0; margin: 0; accent-color: var(--amd-action); }
+#car-search .amd-search-delivery-address { max-width: 680px; }
+@media (max-width: 1099px) {
+    #car-search .amd-search-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "place place" "pickup return" "age submit"; }
+}
+@media (max-width: 600px) {
+    #car-search .amd-search-primary { grid-template-columns: minmax(0, 1fr); grid-template-areas: "place" "pickup" "return" "age" "submit"; gap: 16px; }
+    #car-search .amd-search-submit { margin-top: 0; }
+    #car-search .amd-search-guidance { display: grid; gap: 8px; }
+}

@@ -70,6 +70,7 @@ class PublicBookingController extends Controller
         $intent = ['nonce' => (string) Str::uuid(), 'source' => 'pricelist', 'pricelist' => $pricelist, 'period' => $period, 'preview' => $preview,
             'fingerprint' => PublicBookingService::fingerprint($car), 'options_fingerprint' => $options->fingerprint($catalog),
             'expires_at' => now()->addMinutes(30)->timestamp];
+        $intent['legal_documents_version'] = app(\App\Services\LegalDocuments::class)->currentBookingVersion();
         if (!empty($car['delivery_destination'])) $intent['delivery_destination'] = $car['delivery_destination'];
         $intent['excluded_offers'] = $request->validated('exclude', '');
         if ($customReturn) {
@@ -123,6 +124,15 @@ class PublicBookingController extends Controller
             throw ValidationException::withMessages(['checkout_token' => 'La sessione, il luogo o le date sono cambiati. Riapri il riepilogo e riprova.']);
         }
         $contact = $request->safe()->only(['first_name', 'last_name', 'email', 'phone']);
+        $intent['accept_conditions'] = $request->boolean('accept_conditions');
+        $issuedVersion = $intent['legal_documents_version'] ?? null;
+        $deliveryCheckout = !empty($intent['delivery_request_id']);
+        /** Agreed deliveries retain their document version; historical deliveries without a version stay unchanged. */
+        if ((!$deliveryCheckout || $issuedVersion !== null)
+            && ($request->input('legal_documents_version') !== $issuedVersion || !$intent['accept_conditions']
+                || (!$deliveryCheckout && $issuedVersion !== app(\App\Services\LegalDocuments::class)->currentBookingVersion()))) {
+            throw ValidationException::withMessages(['accept_conditions' => 'Le condizioni sono state aggiornate. Riapri la prenotazione, leggile e accettale prima di continuare.']);
+        }
         $intent['booking_details'] = $request->safe()->only(['booking_customer_type', 'company_name', 'tax_code', 'vat_number',
             'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'sdi_code', 'pec', 'driver_age_band', 'birthdate']);
         $intent['booking_details']['driver_age_at_pickup'] = \App\Services\AmdRent\DriverAgePricing::ageAtPickup(

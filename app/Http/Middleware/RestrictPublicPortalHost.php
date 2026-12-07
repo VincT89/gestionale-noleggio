@@ -20,7 +20,7 @@ class RestrictPublicPortalHost
                 'public-cars.booking.create', 'public-cars.booking.store', 'public-cars.legacy.*',
                 'public-bookings.confirmation', 'public-bookings.pdf',
                 'public-site.how-it-works', 'public-site.support',
-                'public-site.privacy', 'public-site.cookies',
+                'public-site.privacy', 'public-site.cookies', 'public-site.rental-conditions',
                 'public-site.long-term', 'public-site.long-term.store', 'public-enquiries.*', 'public-bookings.pay', 'amd-rent.stripe.webhook',
                 'public-account.*',
             ), 404);

@@ -1,0 +1,172 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\LegalDocuments;
+use Dompdf\Dompdf;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+use Tests\Support\PublicCarsTestCase;
+
+class LegalDocumentsTest extends PublicCarsTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::preventStrayRequests();
+    }
+
+    public function test_public_conditions_use_thirteen_raster_pages_without_original_pdf_or_selectable_clauses(): void
+    {
+        $service = app(LegalDocuments::class);
+        $this->get($service->bookingUrl())->assertOk()
+            ->assertSee('Condizioni di noleggio')
+            ->assertSee('data-legal-document-viewer', false)
+            ->assertSee('draggable="false"', false)
+            ->assertDontSee('<iframe', false)->assertDontSee('<object', false)
+            ->assertDontSee('.pdf')->assertDontSee('Articolo 3 – Prenotazione e pagamento')
+            ->assertDontSee('download');
+        $html = $this->get(route('public-site.rental-conditions'))->assertOk()->getContent();
+        $this->assertSame(13, substr_count($html, '<figure class="amd-rental-document-page">'));
+        $this->get(route('public-site.rental-conditions', ['version' => str_repeat('f', 64)]))->assertNotFound();
+        Http::assertNothingSent();
+    }
+
+    public function test_new_snapshots_record_accepted_time_and_preserve_known_versions_after_current_configuration_changes(): void
+    {
+        $service = app(LegalDocuments::class);
+        $snapshot = $service->bookingSnapshot('2026-12-04T10:15:00+01:00');
+        $this->assertSame('2026-12-04T09:15:00+00:00', $snapshot['accepted_at']);
+        $this->assertSame(['amd-rent', 'allegato-a'], array_column($snapshot['documents'], 'id'));
+        $this->assertSame($snapshot['version'], $service->currentBookingVersion());
+        config(['legal_documents.current.amd-rent' => str_repeat('a', 64)]);
+        $this->assertCount(2, $service->documentsForSnapshot($snapshot));
+        $this->get($service->bookingUrl($snapshot))->assertOk();
+        $contract = $service->contractSnapshot($snapshot);
+        $this->assertSame(['era', 'amd-rent', 'allegato-a'], array_column($contract['documents'], 'id'));
+        $this->assertSame($snapshot['documents'], array_slice($contract['documents'], 1));
+        $this->assertSame($snapshot['accepted_at'], $contract['booking_accepted_at']);
+        $this->assertNull($contract['accepted_at']);
+    }
+
+    public function test_unknown_frozen_versions_are_rejected_instead_of_replaced_by_current_conditions(): void
+    {
+        $service = app(LegalDocuments::class);
+        $snapshot = $service->bookingSnapshot();
+        $snapshot['documents'][0]['sha256'] = str_repeat('a', 64);
+        $snapshot['version'] = hash('sha256', json_encode($snapshot['documents'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('non è disponibile');
+        $service->documentsForSnapshot($snapshot);
+    }
+
+    public function test_asset_integrity_is_checked_before_conditions_can_be_accepted(): void
+    {
+        $sha = config('legal_documents.current.amd-rent');
+        config(['legal_documents.documents.amd-rent.'.$sha.'.pages.0.sha256' => str_repeat('0', 64)]);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('integrità');
+        app(LegalDocuments::class)->bookingSnapshot();
+    }
+
+    public function test_historical_records_keep_existing_clauses_and_receive_no_new_appendices(): void
+    {
+        $service = app(LegalDocuments::class);
+        $this->assertSame([], $service->documentsForSnapshot(null, 'booking'));
+        $this->assertSame([], $service->documentsForSnapshot(null, 'contract'));
+        $html = view('contracts.rental', $this->contractData())->render();
+        $this->assertStringContainsString('25 anni', $html);
+        $this->assertStringContainsString('€ 600,00', $html);
+        $this->assertStringNotContainsString('data:image/png;base64,', $html);
+        $this->assertCount(13, config('rental.clauses.sections'));
+        $this->assertStringContainsString('24 anni', config('rental.clauses.sections.0.body'));
+        $this->assertStringContainsString('categorie particolari di dati personali', config('rental.clauses.sections.12.body'));
+    }
+
+    public function test_new_contracts_use_all_sixteen_exact_image_pages_and_keep_signature_fields(): void
+    {
+        $service = app(LegalDocuments::class);
+        $snapshot = $service->contractSnapshot($service->bookingSnapshot());
+        $html = view('contracts.rental', $this->contractData() + ['legal_documents_snapshot' => $snapshot])->render();
+        $this->assertSame(16, substr_count($html, 'src="data:image/png;base64,'));
+        $this->assertStringNotContainsString('25 anni', $html);
+        $this->assertStringNotContainsString('€ 600,00', $html);
+        $this->assertStringContainsString('Firma cliente', $html);
+        $this->assertStringContainsString('Firma noleggiante', $html);
+        $this->renderPdfPreview($html, 'fullcontract-online.pdf', 18);
+    }
+
+    public function test_new_offline_contracts_include_only_seven_era_and_tariff_annex_pages(): void
+    {
+        $service = app(LegalDocuments::class);
+        $snapshot = $service->contractSnapshot();
+        $this->assertSame(['era', 'allegato-a'], array_column($snapshot['documents'], 'id'));
+        $this->assertNull($snapshot['accepted_at']);
+        $this->assertArrayNotHasKey('booking_accepted_at', $snapshot);
+        $documents = $service->documentsForSnapshot($snapshot, 'contract');
+        $this->assertSame(7, array_sum(array_map(fn ($document) => count($document['pages']), $documents)));
+        $html = view('contracts.rental', $this->contractData() + ['legal_documents_snapshot' => $snapshot])->render();
+        $this->assertSame(7, substr_count($html, 'src="data:image/png;base64,'));
+        $this->assertStringNotContainsString('Condizioni generali AMD Rent', $html);
+        $this->assertStringNotContainsString('25 anni', $html);
+        $this->assertStringContainsString('Firma cliente', $html);
+        $this->renderPdfPreview($html, 'fullcontract-offline.pdf', 9);
+    }
+
+    public function test_current_contract_mileage_does_not_invent_a_proportional_monthly_allowance(): void
+    {
+        foreach ([100, null] as $daily) {
+            $data = $this->contractData();
+            $data['pricing'] = ['days' => 10, 'km_daily_limit' => $daily, 'extra_km_rate' => '0,30',
+                'mileage_policy' => \App\Services\AmdRent\MileageTerms::CURRENT, 'monthly_km_limit' => 2600];
+            $html = view('contracts.rental', $data)->render();
+            $this->assertStringContainsString('Massimo 2.600 km mensili.', $html);
+            $this->assertStringContainsString($daily === null ? 'nessun limite giornaliero' : '100 km al giorno', $html);
+            $this->assertStringContainsString('Chilometri eccedenti: 0,30 €/km.', $html);
+            $this->assertStringNotContainsString('Illimitato.', $html);
+            $this->assertStringNotContainsString('km inclusi totali', $html);
+        }
+    }
+
+    public function test_booking_appendices_fit_one_image_per_page_in_the_actual_pdf_renderer(): void
+    {
+        $snapshot = app(LegalDocuments::class)->bookingSnapshot();
+        $html = '<!doctype html><html><head><meta charset="utf-8"><style>@page{margin:32px 38px 40px}body{font-family:DejaVu Sans;font-size:10px}</style></head><body><p>Riepilogo dimostrativo</p>'
+            .view('pdfs.partials.legal-documents', ['legalDocumentsSnapshot' => $snapshot, 'legalDocumentsContext' => 'booking'])->render().'</body></html>';
+        $this->renderPdfPreview($html, 'legal-appendices.pdf', 14);
+    }
+
+    private function renderPdfPreview(string $html, string $filename, int $expectedPages): void
+    {
+        /** Use the real renderer and bundled DejaVu Sans; these fixtures need no network fonts or font substitutes. */
+        $pdf = new Dompdf(['isRemoteEnabled' => false, 'isPhpEnabled' => false, 'defaultFont' => 'DejaVu Sans']);
+        $pdf->setPaper('a4', 'portrait');
+        $pdf->loadHtml($html);
+        $pdf->render();
+        /** Export before asserting the count so any layout regression remains available for visual inspection. */
+        $this->writePreview($filename, $pdf->output());
+        $this->assertSame($expectedPages, $pdf->getCanvas()->get_page_count(), $filename);
+    }
+
+    private function contractData(): array
+    {
+        return [
+            'org' => ['name' => 'Agenzia dimostrativa'], 'rental' => ['number_label' => 'DEMO-1'],
+            'customer' => ['name' => 'Cliente dimostrativo'], 'vehicle' => ['make' => 'Auto dimostrativa'],
+            'pricing' => ['days' => 1], 'coverages' => [], 'franchigie' => [], 'clauses' => [],
+            'second_driver' => null, 'pricing_totals' => [],
+        ];
+    }
+
+    private function writePreview(string $filename, string $binary): void
+    {
+        $directory = getenv('ADM_ERA_LEGAL_PREVIEW_DIR');
+        if (!$directory) return;
+        $resolved = realpath($directory);
+        $temporary = realpath(sys_get_temp_dir());
+        if (!$resolved || !$temporary || dirname($resolved) !== $temporary || !str_starts_with(basename($resolved), 'amd-legal-qa-')) {
+            throw new RuntimeException('Directory anteprime non consentita.');
+        }
+        file_put_contents($resolved.DIRECTORY_SEPARATOR.$filename, $binary);
+    }
+}

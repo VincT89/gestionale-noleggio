@@ -8,7 +8,22 @@ use Illuminate\Support\Str;
 
 class VehicleProduct extends Model
 {
-    protected $fillable = ['name', 'description'];
+    public const PUBLIC_RENTAL_CATEGORIES = [
+        'standard' => 'Standard — età minima 21 anni',
+        'suv' => 'SUV — età minima 21 anni',
+        'luxury' => 'Luxury / speciali — età minima 24 anni',
+    ];
+
+    protected $fillable = ['name', 'description', 'public_rental_category'];
+
+    public function minimumPublicDriverAge(): ?int
+    {
+        return match ($this->public_rental_category) {
+            'standard', 'suv' => 21,
+            'luxury' => 24,
+            default => null,
+        };
+    }
 
     public function setNameAttribute(string $value): void
     {

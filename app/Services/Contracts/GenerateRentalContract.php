@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\RentalContractSnapshot;
 use App\Domain\Pricing\VehiclePricingService;
 use App\Services\AmdRent\BookingOptions;
+use App\Services\AmdRent\AdditionalDriverPricing;
 use Illuminate\Contracts\View\Factory as ViewFactory;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -264,6 +265,16 @@ class GenerateRentalContract
             ];
         }
 
+        if (!is_array($storedSnap) && !$this->resolveCurrentContractMedia($rental)) {
+            /** A legacy PDF remains an existing agreement even when it predates stored pricing snapshots. */
+            $pricingSnapshot['legal_documents'] = app(\App\Services\LegalDocuments::class)->contractSnapshot();
+        }
+        if (($pricingSnapshot['mileage_policy'] ?? null) === \App\Services\AmdRent\MileageTerms::CURRENT) {
+            $pricingData['mileage_policy'] = \App\Services\AmdRent\MileageTerms::CURRENT;
+            $pricingData['monthly_km_limit'] = 2600;
+            $pricingData['included_km_total'] = null;
+        }
+
         // ✅ NEW — applico l'override tariffa (se presente) come unico campo mutabile dello snapshot
         $pricingSnapshot = $this->applyTariffOverrideToSnapshot($rental, $pricingSnapshot);
 
@@ -308,7 +319,7 @@ class GenerateRentalContract
          * - giorni = quelli calcolati dalla quote (già coerenti con DST/ore reali)
          */
         $secondDriverTotalCents = $secondDriver
-            ? ($secondDriverFeeDailyCents * max(1, $days))
+            ? AdditionalDriverPricing::total($secondDriverFeeDailyCents, max(1, $days), $pricingSnapshot['second_driver_pricing_policy'] ?? null)
             : 0;
 
         $secondDriverTotal = $secondDriverTotalCents / 100;
@@ -317,7 +328,8 @@ class GenerateRentalContract
         if ($secondDriver && $secondDriverTotalCents > 0) {
             $pricingData['extras'][] = [
                 'label'      => 'Seconda guida',
-                'qty'        => max(1, $days),
+                'qty'        => ($pricingSnapshot['second_driver_pricing_policy'] ?? null) === AdditionalDriverPricing::CURRENT
+                    ? AdditionalDriverPricing::billableDays(max(1, $days)) : max(1, $days),
                 'unit_cents' => $secondDriverFeeDailyCents,
                 'total_cents'=> $secondDriverTotalCents,
                 'unit'       => number_format($secondDriverFeeDaily, 2, ',', '.') . ' ' . $quoteCurrency,
@@ -352,7 +364,8 @@ class GenerateRentalContract
         $snapSecondDriverDailyCents = (int) ($pricingSnapshot['second_driver_daily_cents'] ?? 0);
 
         $snapSecondDriverTotalCents = $secondDriver
-            ? (int) ($pricingSnapshot['second_driver_total_cents'] ?? ($snapSecondDriverDailyCents * $snapDays))
+            ? (int) ($pricingSnapshot['second_driver_total_cents'] ?? AdditionalDriverPricing::total(
+                $snapSecondDriverDailyCents, $snapDays, $pricingSnapshot['second_driver_pricing_policy'] ?? null))
             : 0;
 
         $snapComputedTotalCents = $tariffEffectiveCents + $snapSecondDriverTotalCents;
@@ -377,7 +390,8 @@ class GenerateRentalContract
             if ($secondDriverTotalCents > 0) {
                 $pricingData['extras'][] = [
                     'label'      => 'Seconda guida',
-                    'qty'        => $snapDays,
+                    'qty'        => ($pricingSnapshot['second_driver_pricing_policy'] ?? null) === AdditionalDriverPricing::CURRENT
+                        ? AdditionalDriverPricing::billableDays($snapDays) : $snapDays,
                     'unit_cents' => $secondDriverFeeDailyCents,
                     'total_cents'=> $secondDriverTotalCents,
                     'unit'       => number_format($secondDriverFeeDaily, 2, ',', '.') . ' ' . $snapCurrency,
@@ -574,6 +588,7 @@ class GenerateRentalContract
         // 5) DTO PER BLADE (ESTESO, NON ROTTO)
         // ---------------------------------------------------------------------
         $vars = [
+            'legal_documents_snapshot' => $pricingSnapshot['legal_documents'] ?? null,
             'org' => [
                 'name'    => $lessorOrg?->name ?? '—',
                 'vat'     => $lessorOrg?->vat ?? null,
@@ -901,6 +916,25 @@ class GenerateRentalContract
         $bin = @file_get_contents($absolutePath);
         if ($bin === false) {
             return null;
+        }
+
+        /** Header logos print at 120 px; embedding the 5,759 px source would exceed the PDF storage limit once conditions are attached. */
+        $size = getimagesizefromstring($bin);
+        if ($mime === 'image/png' && $size && max($size[0], $size[1]) > 600 && function_exists('imagecreatefromstring')) {
+            $source = imagecreatefromstring($bin);
+            if ($source === false) throw new \RuntimeException('Impossibile leggere il logo del contratto.');
+            $scale = 600 / max($size[0], $size[1]);
+            $width = max(1, (int) round($size[0] * $scale));
+            $height = max(1, (int) round($size[1] * $scale));
+            $resized = imagecreatetruecolor($width, $height);
+            imagealphablending($resized, false);
+            imagesavealpha($resized, true);
+            imagecopyresampled($resized, $source, 0, 0, 0, 0, $width, $height, $size[0], $size[1]);
+            ob_start();
+            imagepng($resized, null, 9);
+            $bin = ob_get_clean();
+            imagedestroy($source);
+            imagedestroy($resized);
         }
 
         return 'data:' . $mime . ';base64,' . base64_encode($bin);

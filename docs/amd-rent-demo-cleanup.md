@@ -4,6 +4,28 @@ Il comando `amd-rent:demo-cleanup` opera su un solo noleggiatore DEMO, indicato 
 
 Negli esempi, sostituire `ID_DEMO` con l’ID verificato nell’ambiente di destinazione. Nel campo Artisan di Plesk che contiene già il prefisso `php artisan`, inserire soltanto la parte successiva a quel prefisso.
 
+## Preparare una demo autonoma con 30 auto artificiali
+
+La modalità `--ready` prepara soltanto un profilo DEMO dedicato, con 10 auto artificiali Standard, 10 SUV e 10 Luxury, tre segmenti, 30 listini e i tre gruppi di ritiro dimostrativi di Bari. Non copia né riclassifica le auto originali. Tariffe, categorie e supplementi proposti sono esempi espliciti, mostrati nell'anteprima e successivamente modificabili dai listini e dai segmenti in ERA.
+
+Prima controllare l'anteprima, senza scritture:
+
+Da **Esplora questa auto**, nella demo si possono selezionare AMD Plus, seggiolino e catene da neve: il totale, il servizio di prenotazione del 10% e l'importo del noleggio si aggiornano anche sul telefono. Le scelte sono una simulazione nella pagina; non vengono salvate e non avviano prenotazioni o pagamenti. Per questa interazione non occorre rieseguire la preparazione dei dati già presenti.
+
+```text
+amd-rent:demo-fleet "DEMO AMD Rent" --ready
+```
+
+Verificare il nome esatto del destinatario, l'ambiente e gli elementi proposti. Copiare l'impronta completa, quindi usare gli stessi argomenti aggiungendo la conferma:
+
+```text
+amd-rent:demo-fleet "DEMO AMD Rent" --ready --apply --confirm=IMPRONTA_COMPLETA
+```
+
+Se il profilo non esiste, la creazione avviene soltanto con `--apply` dopo la conferma. Se il nome identifica un profilo di vecchie copie o una flotta mista, non convertirlo: scegliere un nuovo nome DEMO distinto e ripetere l'anteprima. Una nuova esecuzione riconosce le fixture già preparate e conserva le personalizzazioni; situazioni non riconosciute o dati operativi richiedono verifica e non vengono corretti per supposizione. Le auto demo non possono creare prenotazioni o pagamenti reali.
+
+Per un'eventuale pulizia utilizzare l'ID effettivamente assegnato al profilo, riportato nel riepilogo, senza presumere che sia 14. La pulizia riconosce esclusivamente le tre identità `ready-v1-standard`, `ready-v1-suv`, `ready-v1-luxury`, con targhe derivate dai rispettivi marker completi e VIN vuoto, e la sede `ready-v1-bari` con manifesto JSON versione 1 valido. Restano attivi tutti i controlli su appartenenze, collegamenti condivisi, modifiche dell'anteprima e riferimenti operativi. I comandi di pulizia sottostanti non vengono eseguiti dalla preparazione della demo.
+
 ## Comandi su Plesk per DEMO AMD Rent
 
 Il destinatario previsto per questa demo è **DEMO AMD Rent, ID 14**. Prima dell’utilizzo, il nuovo comando deve essere già pubblicato su `amdrent.it` dal ramo `dev_modifiche`.
@@ -87,3 +109,5 @@ Se una foto non può essere eliminata, il profilo resta disattivato e i riferime
 ## Collaudo locale
 
 I test usano il runner `tests/isolated-booking-checks.php`, che evita il vero `.env`, e fixture SQLite in memoria con fotografie temporanee. Le cancellazioni simulate non operano sul database ERA o sui file dei siti online.
+
+Il 7 dicembre 2026 la preparazione delle 30 auto e la relativa ricerca/pulizia hanno superato 116 test distinti (2.093 asserzioni); un test sui collegamenti simbolici è saltato su Windows. Il box ricerca è stato verificato in Edge isolato a 1280, 1024 e 390 pixel, provando selezione del luogo, età, date e indirizzo personalizzato, senza scorrimento orizzontale o errori JavaScript. Dopo l'applicazione autorizzata alla sola demo locale, la ricerca Bari Porto 17–18 dicembre 2026 con fascia 24+ ha restituito HTTP 200 e 30 auto disponibili. Questa verifica non attesta la pubblicazione online né l'operatività reale di Stripe.

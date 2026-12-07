@@ -6,6 +6,7 @@ use App\Models\{Customer, Rental, RentalExtension, User, Vehicle};
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\{DB, Gate, Validator};
 use Illuminate\Validation\ValidationException;
+use App\Services\AmdRent\AdditionalDriverPricing;
 
 class RentalExtensionService
 {
@@ -97,7 +98,8 @@ class RentalExtensionService
             ];
             $oldDays = (int) ($pricing['days'] ?? $this->days($rental->planned_pickup_at, $from));
             $pricing['second_driver_total_cents'] = (int) ($pricing['second_driver_total_cents']
-                ?? ($rental->second_driver_id ? (int) ($pricing['second_driver_daily_cents'] ?? 0) * max(1, $oldDays) : 0));
+                ?? ($rental->second_driver_id ? AdditionalDriverPricing::total((int) ($pricing['second_driver_daily_cents'] ?? 0),
+                    max(1, $oldDays), $pricing['second_driver_pricing_policy'] ?? null) : 0));
             $pricing['days'] = $this->days($rental->planned_pickup_at, $to);
             $pricing['tariff_total_cents'] = (int) ($pricing['tariff_total_cents']
                 ?? $this->cents($rental->amount ?? $rental->final_amount_override)) + $this->cents($amount);

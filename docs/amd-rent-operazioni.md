@@ -1,5 +1,56 @@
 # AMD Rent: prenotazioni, consegne e lungo termine
 
+## Rilascio delle condizioni approvate — 4 dicembre 2026
+
+Questa sezione descrive il nuovo comportamento preparato in locale su `dev_modifiche`. Non attesta la pubblicazione sui siti né l'esecuzione di migrazioni sul database operativo. Le percentuali e le regole della documentazione storica più sotto non vanno applicate alle nuove prenotazioni.
+
+### Preparazione del rilascio
+
+Prima delle operazioni autorizzate di pubblicazione, verificare una copia recente e ripristinabile del database condiviso, degli storage e della configurazione dei due siti. Conservare la chiave applicativa esistente. Non includere database, storage privati, file di configurazione con segreti o PDF sorgenti in Git o nei pacchetti di codice.
+
+La nuova migrazione è `2026_12_04_120000_add_public_rental_category_to_vehicle_products_table.php`. Aggiunge una categoria pubblica nullable ai prodotti; non classifica i veicoli esistenti e non riscrive prenotazioni o condizioni congelate. Presuppone le migrazioni AMD Rent precedenti.
+
+Coordinare i due rilasci: predisporre prima in ERA gli strumenti Admin e la nuova colonna, revisionare i dati commerciali, quindi aggiornare il pubblico. ERA usa `master`; il sito AMD Rent usa `dev_modifiche`. Aggiornare soltanto uno dei due checkout non aggiorna l'altro sito. Verificare sempre la configurazione effettiva di Plesk prima di operare.
+
+Nel campo Artisan di Plesk che contiene già `php artisan`, verificare prima `migrate:status`. Solo se questa migrazione è `Pending`, eseguire:
+
+```text
+migrate --path=database/migrations/2026_12_04_120000_add_public_rental_category_to_vehicle_products_table.php --force
+```
+
+Sul database condiviso la migrazione va eseguita una sola volta. Se è già `Ran`, non va ripetuta dall'altro dominio. Non eseguire rollback o rimozioni delle colonne per tentativi: prima servono valutazione dei dati scritti dopo il rilascio e ripristino verificato.
+
+### Revisione Admin prima di attivare il pubblico
+
+- Assegnare esplicitamente a ciascun prodotto la categoria Standard, SUV oppure Luxury/speciali. Nomi, marche e vecchie etichette di segmento non determinano automaticamente la categoria. Le auto non classificate restano escluse dalle nuove offerte pubbliche.
+- Verificare listini attivi, IVA, cauzione e tariffa esatta dei chilometri eccedenti. Per il pubblico sono ammesse la formula Standard da 100 km/giorno oppure quella senza limite giornaliero; entrambe riportano massimo 2.600 km mensili. Una tariffa extra mancante o un diverso limite giornaliero richiedono revisione prima della pubblicazione.
+- Revisionare e salvare esplicitamente i supplementi delle nuove fasce di età: 21 anni, 22–23 anni, almeno 24 anni. Standard/SUV richiedono almeno 21 anni; Luxury/speciali almeno 24. Le vecchie regole 18–21/oltre 21 vengono conservate per lo storico, senza trasferirne automaticamente importi o assenza di supplementi alle nuove fasce. Patente e altri requisiti documentali restano da verificare prima della consegna.
+- Verificare Standard, AMD Plus ed extra per i destinatari previsti. Nei nuovi preventivi AMD Plus è una riduzione contrattuale della responsabilità economica, non una polizza autonoma. Il supplemento del conducente aggiuntivo online è limitato a cinque giorni per ciascun periodo di 30 giorni.
+
+Per le nuove prenotazioni online il cliente paga ad AMD il servizio aggiuntivo del 10%, calcolato sul noleggio e sui servizi selezionati, e al noleggiatore il costo del noleggio con i servizi. Per un noleggio inferiore a 30 giorni da 100 euro: 10 euro online e 100 euro al ritiro, totale 110. Questo servizio non è l'acconto storico del 15% e non cambia da solo la commissione configurata del noleggiatore. Per almeno 30 giorni il primo periodo è pagato al ritiro e i successivi anticipatamente ogni 30 giorni o secondo accordi scritti; il programma non ricava rate uguali dal totale del preventivo.
+
+Le copie DEMO mantengono soltanto la categoria esplicita del prodotto sorgente. Un vecchio segmento non classificato resta da revisionare anche sulla copia. Non lanciare comandi demo per classificare o aggiornare veicoli reali.
+
+### Documenti, conservazione e verifica
+
+Il viewer pubblico mostra le nove pagine AMD Rent e le quattro dell'Allegato A come immagini. I contratti nuovi provenienti dal pubblico allegano anche le tre pagine ERA: 16 pagine di condizioni complessive. I contratti nuovi offline allegano soltanto ERA e Allegato A: sette pagine, senza applicare le regole economiche specifiche del canale AMD Rent. I documenti e gli snapshot storici mantengono le proprie condizioni, compresi i vecchi PDF senza snapshot prezzi.
+
+La prenotazione registra lato server versione e data/ora dell'accettazione. URL, manifesti e immagini delle versioni accettate devono restare disponibili; una versione sconosciuta o un asset alterato interrompono il documento anziché sostituire le condizioni con quelle correnti. Nel pacchetto di codice includere `config/legal_documents_manifest.json`, le configurazioni e gli asset pubblici `public/legal-documents/`; questi PNG sono contenuti legali approvati del sito, distinti dai caricamenti privati dei clienti. I PDF originali restano fuori dal repository. La generazione riproducibile è in `tools/generate_legal_documents.py`: richiede sorgenti esterne con SHA256 approvati, Poppler 26.11.0 e pypdf 6.21.4; `--verify-only` controlla fonti, testi ERA e immagini senza riscriverli.
+
+Dopo il rilascio verificare sul pubblico categoria/età, importi, accettazione e collegamento alla versione corretta; controllare anche una proposta di consegna precedente. Aprire i PDF prenotazione e contratto e verificare tutte le appendici, gli importi concordati e uno storico. Le immagini impediscono la selezione diretta del testo; i blocchi di copia e trascinamento sono deterrenti e non impediscono screenshot, OCR o salvataggio delle immagini pubbliche. Il cliente riceve una copia conservabile delle condizioni tramite i documenti della pratica.
+
+Restano da chiarire il significato operativo di mese e frazioni di mese per il tetto di 2.600 km e la base del «20% versato» in caso di cancellazione imputabile al cliente. Non sono stati introdotti conteggi proporzionali, penali o rimborsi automatici per colmare queste ambiguità. La risposta del cliente prevede la restituzione del 10% per indisponibilità o altra causa imputabile ad AMD Point, ma non chiarisce quei due punti. Le decisioni sui singoli rimborsi restano da verificare e gestire espressamente.
+
+### Collaudo di questa modifica
+
+Il 4 dicembre 2026 sono stati verificati 452 test funzionali distinti con dati artificiali in memoria; un controllo sui collegamenti simbolici è stato saltato nell'ambiente Windows. Superati anche 12 controlli JavaScript, la build degli asset e i controlli di sintassi e delle differenze. Il collaudo ha usato il runner isolato che impedisce di caricare il vero `.env`; Stripe e gli altri servizi erano simulati.
+
+Le pagine cliente sono state provate in Edge isolato a 1280 e 390 pixel, verificando importi, scelta Plus, data di nascita, documenti e assenza di scorrimento orizzontale. Il totale iniziale è stato controllato anche senza JavaScript. Ispezionati i PDF completi di prenotazione, contratto online e offline: appendici complete, una pagina raster per pagina, nessun testo degli articoli selezionabile. Il logo incorporato nel contratto viene ridimensionato per rimanere entro il limite esistente di salvataggio, senza alterare i sorgenti o le pagine legali. Questi controlli locali non attestano un pagamento Stripe reale né il rilascio su Plesk.
+
+## Note storiche dell'implementazione iniziale
+
+Le sezioni seguenti documentano lo stato e i collaudi precedenti. In particolare i riferimenti al 20%, ai vecchi rami e alla precedente ripartizione delle commissioni descrivono quella versione, non le regole nuove riportate sopra.
+
 Implementazione sul branch `dev_vincenzo`. Il portale pubblico e il gestionale condividono dati e disponibilità; il marchio e gli accessi pubblici restano separati da AMD Mobility. Queste modifiche richiedono la migrazione `2026_09_24_100000_create_amd_rent_operations`.
 
 ## Cosa vede il cliente

@@ -73,11 +73,13 @@ class DeliveryBookingRecoveryTest extends PublicBookingTestCase
         ]);
         PublicDeliveryLocation::first()->update(['custom_delivery_enabled' => true, 'delivery_area' => 'Zona dimostrativa']);
         $page = $this->get(route('public-cars.booking.create', ['pricelist' => 1] + $this->period()))->assertOk();
+        $car = $page->viewData('car');
+        $car['legal_documents'] = app(\App\Services\LegalDocuments::class)->bookingSnapshot();
         // Recovery also supports historical proposals without a geographic point.
         $case = AmdRentEnquiry::create(['reference' => 'CON-LEGACY', 'type' => 'delivery', 'organization_id' => 2,
             'customer_name' => 'Cliente Dimostrativo', 'email' => $this->contact()['email'], 'phone' => $this->contact()['phone'],
             'delivery_address' => 'Hotel dimostrativo, via di prova 10, Bari', 'vehicle_request' => $page->viewData('car')['title'],
-            'booking_context' => ['pricelist' => 1, 'period' => $this->period(['place_id' => $page->viewData('car')['place_id']]), 'contact' => $this->contact(), 'car' => $page->viewData('car')]]);
+            'booking_context' => ['pricelist' => 1, 'period' => $this->period(['place_id' => $car['place_id']]), 'contact' => $this->contact(), 'car' => $car]]);
         $case->update(['status' => 'quoted', 'delivery_fee_cents' => 3000, 'quote_expires_at' => now()->addDay(), 'revision' => 2]);
         DB::table('amd_rent_settings')->insert(['id' => 1, 'delivery_commission_bps' => 0]);
         return $case;
@@ -184,7 +186,7 @@ class DeliveryBookingRecoveryTest extends PublicBookingTestCase
         $this->assertNotSame($oldBooking->id, $newBooking->id);
         $this->assertSame($newBooking->id, (int) $case->fresh()->public_booking_id);
         $this->assertSame(33000, $newBooking->total_cents);
-        $this->assertSame(4950, $newBooking->online_due_cents);
+        $this->assertSame(3300, $newBooking->online_due_cents);
         $this->assertSame('pending', $newBooking->payment_status);
         $this->assertDatabaseCount('public_bookings', 2);
         $this->assertDatabaseCount('rental_charges', 0);
@@ -267,9 +269,9 @@ class DeliveryBookingRecoveryTest extends PublicBookingTestCase
         return [
             'pending even after local deadline' => [['payment_status' => 'pending'], 'cancelled'],
             'review' => [['payment_status' => 'review'], 'cancelled'],
-            'paid' => [['payment_status' => 'paid', 'online_paid_cents' => 6000], 'cancelled'],
-            'refunded' => [['payment_status' => 'refunded', 'online_paid_cents' => 6000, 'refunded_cents' => 6000], 'cancelled'],
-            'failed with recorded online payment' => [['payment_status' => 'failed', 'online_paid_cents' => 6000], 'cancelled'],
+            'paid' => [['payment_status' => 'paid', 'online_paid_cents' => 3300], 'cancelled'],
+            'refunded' => [['payment_status' => 'refunded', 'online_paid_cents' => 3300, 'refunded_cents' => 3300], 'cancelled'],
+            'failed with recorded online payment' => [['payment_status' => 'failed', 'online_paid_cents' => 3300], 'cancelled'],
             'expired but vehicle still reserved' => [['payment_status' => 'expired'], 'reserved'],
             'legacy pickup payment' => [['payment_status' => 'failed', 'payment_method' => 'pay_at_pickup'], 'cancelled'],
         ];

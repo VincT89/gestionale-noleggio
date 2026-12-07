@@ -42,8 +42,9 @@ class Pricing extends Component
     public ?float $extra_km_eur = null;
     public ?float $deposit_eur = null;
     public array $driver_age_rules = [
-        '18_21' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
-        'over_21' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
+        'age_21' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
+        'age_22_23' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
+        'age_24_plus' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
     ];
     public string $rounding = 'none';
     public ?string $notes = null;
@@ -170,7 +171,7 @@ class Pricing extends Component
             'second_driver_daily_eur' => ['nullable','numeric','min:0'],
         ];
         if (auth()->user()->hasRole('admin')) {
-            $rules['driver_age_rules'] = ['array:18_21,over_21'];
+            $rules['driver_age_rules'] = ['array:age_21,age_22_23,age_24_plus'];
             foreach (array_keys(\App\Services\AmdRent\DriverAgePricing::BANDS) as $band) {
                 $prefix = 'driver_age_rules.'.$band;
                 $rules[$prefix.'.enabled'] = ['required', 'boolean'];
@@ -244,11 +245,15 @@ class Pricing extends Component
         ];
 
         if (auth()->user()->hasRole('admin')) {
-            $ageRules = [];
-            foreach ($this->driver_age_rules as $band => $rule) {
+            /** Historical brackets remain available to already accepted quotes; Admin confirms each new bracket explicitly. */
+            $ageRules = $this->pricelist?->driver_age_supplements ?? [];
+            foreach (array_keys(\App\Services\AmdRent\DriverAgePricing::BANDS) as $band) {
+                unset($ageRules[$band]);
+                $rule = $this->driver_age_rules[$band];
                 if ($rule['enabled']) $ageRules[$band] = ['amount_cents' => (int) round($rule['amount'] * 100), 'unit' => $rule['unit']];
             }
-            $payload['driver_age_supplements'] = $ageRules ?: null;
+            $ageRules['_public_age_policy'] = \App\Services\AmdRent\DriverAgePricing::CURRENT;
+            $payload['driver_age_supplements'] = $ageRules;
         }
 
         if ($this->pricelist && $this->pricelist->status === 'draft') {

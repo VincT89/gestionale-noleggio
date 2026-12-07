@@ -9,7 +9,10 @@ return [
      * - niente hardcode nel Blade
      * - eventuale multi-tenant in futuro (override per organization)
      */
-    'clauses' => [
+    'clauses' => require __DIR__.'/rental_clauses.php',
+
+    /** Frozen rentals without a legal document snapshot retain the wording used before this release. */
+    'legacy_clauses' => [
 
         'title' => 'CONDIZIONI GENERALI DI NOLEGGIO',
         'subtitle' => 'ERA DIVISIONE RENT AMD MOBILITY Srls',

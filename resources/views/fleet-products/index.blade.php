@@ -24,7 +24,7 @@
             <ul class="divide-y">
                 @forelse($products as $item)
                     <li class="py-4 flex flex-wrap items-center justify-between gap-3">
-                        <div class="min-w-0 break-words"><h3 class="font-semibold">{{ $item->name }}</h3><p class="text-sm">ID segmento: {{ $item->id }} · Auto in flotta associate: {{ $item->vehicles_count }}</p></div>
+                        <div class="min-w-0 break-words"><h3 class="font-semibold">{{ $item->name }}</h3><p class="text-sm">ID segmento: {{ $item->id }} · Auto in flotta associate: {{ $item->vehicles_count }}</p><p class="text-sm">{{ \App\Models\VehicleProduct::PUBLIC_RENTAL_CATEGORIES[$item->public_rental_category] ?? 'Categoria AMD Rent da definire: le auto non sono ancora prenotabili online.' }}</p></div>
                         <a href="{{ route('fleet-products.edit', $item) }}" class="px-4 py-2 rounded border font-semibold" aria-label="Gestisci {{ $item->name }}, ID {{ $item->id }}">Gestisci segmento</a>
                     </li>
                 @empty

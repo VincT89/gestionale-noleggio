@@ -124,6 +124,7 @@ class VehicleProductController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'public_rental_category' => ['nullable', Rule::in(array_keys(VehicleProduct::PUBLIC_RENTAL_CATEGORIES))],
         ]);
         validator(['name' => mb_strtolower($data['name'])], [
             'name' => [Rule::unique('vehicle_products', 'name_key')->ignore($product?->id)],

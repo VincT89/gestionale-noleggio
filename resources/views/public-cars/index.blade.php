@@ -104,9 +104,9 @@
                                 @endif
                             </p>
                         </div>
-                        <p class="amd-car-mileage">{{ $car['km_per_day'] === null ? 'Chilometraggio illimitato' : $car['km_per_day'].' km inclusi al giorno' }}</p>
+                        <p class="amd-car-mileage">{{ \App\Services\AmdRent\MileageTerms::description($car) }}</p>
                     </div>
-                    <div class="amd-car-price"><span>Totale per {{ $car['days'] }} {{ $car['days'] === 1 ? 'giorno' : 'giorni' }}</span><strong>{{ $money($car['total_cents']) }}</strong><small>{{ $car['prices_include_vat'] ? 'IVA inclusa' : 'Importo di listino, IVA da verificare' }}</small><small>{{ $money($car['total_cents'] / max(1, $car['days'])) }} al giorno in media</small><small>Cauzione separata: {{ $money($car['deposit_cents']) }}</small><small>@if(!empty($car['is_demo'])) Simulazione senza pagamenti @elseif($car['customer_deposit_bps'] === 0) Pagamento al ritiro @else {{ \App\Services\AmdRent\CustomerDeposit::label($car['customer_deposit_bps']) }} online dopo la conferma, saldo al ritiro @endif</small><a class="amd-button" href="{{ route($routePrefix.'.show', ['pricelist' => $car['id']] + $filters) }}">{{ !empty($car['is_demo']) ? 'Esplora questa auto' : 'Scegli questa auto' }}</a></div>
+                    <div class="amd-car-price"><span>Totale per {{ $car['days'] }} {{ $car['days'] === 1 ? 'giorno' : 'giorni' }}</span><strong>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($car)) }}</strong><small>{{ $car['prices_include_vat'] ? 'IVA inclusa' : 'Importo di listino, IVA da verificare' }}</small><small>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($car) / max(1, $car['days'])) }} al giorno in media</small><small>Cauzione separata: {{ $money($car['deposit_cents']) }}</small><small>@if(!empty($car['is_demo'])) Simulazione senza pagamenti @elseif($car['customer_deposit_bps'] === 0) Pagamento al ritiro @else 10% aggiuntivo per prenotazione online; noleggio presso il noleggiatore @endif</small><a class="amd-button" href="{{ route($routePrefix.'.show', ['pricelist' => $car['id']] + $filters) }}">{{ !empty($car['is_demo']) ? 'Esplora questa auto' : 'Scegli questa auto' }}</a></div>
                 </article>
             @empty
                 <div class="amd-empty">

@@ -44,7 +44,7 @@
             <div class="amd-footer-about">
                 <a class="amd-footer-brand" href="{{ route($routePrefix.'.index') }}">AMD Rent</a>
                 <p>Il tuo viaggio, la tua auto.<br>Scegli il luogo, confronta le condizioni e parti con le idee chiare.</p>
-                <p class="amd-footer-payment">@if(\App\Services\AmdRent\CustomerDeposit::currentBps() === 0) Noleggio auto: pagamento al ritiro. @else Noleggio auto: {{ \App\Services\AmdRent\CustomerDeposit::label() }} online, saldo al ritiro. @endif</p>
+                <p class="amd-footer-payment">Servizio di prenotazione: 10% aggiuntivo online. Noleggio presso il noleggiatore.</p>
             </div>
             <nav class="amd-footer-column" aria-label="Esplora AMD Rent">
                 <h2>Esplora</h2>
@@ -80,6 +80,7 @@
             <p>{{ config('public_cars.legal_notice') ?: '© '.now()->year.' AMD Rent' }}</p>
             <a href="{{ config('public_cars.privacy_url') ?: route('public-site.privacy') }}">Privacy</a>
             <a href="{{ route('public-site.cookies') }}">Cookie</a>
+            <a href="{{ route('public-site.rental-conditions') }}">Condizioni di noleggio e Allegato A</a>
             <a href="{{ route($routePrefix.'.index') }}#car-search">Torna alla ricerca</a>
         </div>
     </footer>

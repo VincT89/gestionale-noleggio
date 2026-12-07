@@ -128,7 +128,7 @@ class AmdRentOptionsController extends Controller
         }
         $rules += $isPlus ? [
             'price_multiplier' => [Rule::excludeIf(!$usesPriceMultiplier), Rule::requiredIf($published && $usesPriceMultiplier), 'min:1', ...$multiplierRules],
-            'protection_type' => [Rule::requiredIf($published), 'nullable', Rule::in(['reduction', 'policy'])],
+            'protection_type' => [Rule::requiredIf($published), 'nullable', Rule::in(['reduction'])],
             'provider' => [Rule::requiredIf($policy && $published), 'nullable', 'string', 'max:150'],
         ] : [];
         $rules += $kind === 'service' ? [

@@ -2,10 +2,24 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\LegalDocuments;
 use Illuminate\View\View;
 
 class PublicLegalController extends Controller
 {
+    public function rentalConditions(LegalDocuments $documents, ?string $version = null): View
+    {
+        try {
+            $pages = $documents->publicBookingDocuments($version);
+        } catch (\InvalidArgumentException $exception) {
+            abort(404);
+        }
+
+        return view('public-legal.rental-conditions', [
+            'documents' => $pages,
+        ]);
+    }
+
     public function privacy(): View
     {
         return view('public-legal.privacy', $this->details());

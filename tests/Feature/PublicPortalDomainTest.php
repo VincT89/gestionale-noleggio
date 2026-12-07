@@ -187,4 +187,26 @@ class PublicPortalDomainTest extends PublicBookingTestCase
         }
         $this->get(self::PUBLIC_URL.'/amd-rent/impostazioni')->assertNotFound();
     }
+
+    public function test_rental_conditions_and_their_version_are_accessible_on_the_public_host(): void
+    {
+        $documents = app(\App\Services\LegalDocuments::class);
+        $currentUrl = route('public-site.rental-conditions');
+        $versionedUrl = $documents->bookingUrl();
+        $this->assertSame(self::PUBLIC_URL.'/condizioni-di-noleggio', $currentUrl);
+        $this->assertSame($currentUrl.'/'.$documents->currentBookingVersion(), $versionedUrl);
+
+        foreach ([$currentUrl, $versionedUrl] as $url) {
+            $page = $this->get($url)->assertOk()->assertViewIs('public-legal.rental-conditions')
+                ->assertSee('data-legal-document-viewer', false)->assertSee('draggable="false"', false)
+                ->assertDontSee('<iframe', false)->assertDontSee('.pdf');
+            $this->assertSame(13, substr_count($page->getContent(), '<figure class="amd-rental-document-page">'));
+        }
+
+        $this->get($currentUrl.'/'.str_repeat('f', 64))->assertNotFound();
+        $this->get($currentUrl.'/versione-non-valida')->assertNotFound();
+        $this->get(self::PUBLIC_URL.'/amd-rent/impostazioni')->assertNotFound();
+        $this->get(self::PUBLIC_URL.'/dashboard')->assertNotFound();
+        $this->get(self::MANAGEMENT_URL.'/condizioni-di-noleggio')->assertNotFound();
+    }
 }

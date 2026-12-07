@@ -37,7 +37,7 @@ class BookingOptions
         $plus = $options->firstWhere('kind', 'plus');
         if ($plus && ($plus->price_unit !== 'multiplier' || $plus->price_multiplier_bps !== null)) {
             $changes = $this->plusCoverage($plus, $vehicle, $coverage);
-            if ($plus->protection_type === 'policy' || $changes !== []) {
+            if ($plus->protection_type === 'reduction' && $changes !== []) {
                 $extras[] = $this->extra($plus, $car) + ['coverage' => $changes];
             }
         }
@@ -208,6 +208,11 @@ class BookingOptions
             'commissionable' => $option->commissionable,
             'covers_second_driver' => $option->covers_second_driver,
         ];
+        if ($option->covers_second_driver && $option->price_unit === 'day') {
+            $extra['second_driver_pricing_policy'] = AdditionalDriverPricing::CURRENT;
+            $extra['billed_days'] = AdditionalDriverPricing::billableDays($car['days']);
+            $extra['total_cents'] = AdditionalDriverPricing::total((int) $option->price_cents, $car['days'], AdditionalDriverPricing::CURRENT);
+        }
         if ($option->price_unit === 'multiplier') {
             $extra['price_multiplier_bps'] = $option->price_multiplier_bps;
         }

@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Crypt;
 
 class PublicBookingRequest extends PublicCarSearchRequest
 {
+    private bool $deliveryAgeQuoteResolved = false;
+    private ?array $resolvedDeliveryAgeQuote = null;
+
     protected function prepareForValidation(): void
     {
         parent::prepareForValidation();
@@ -34,7 +37,7 @@ class PublicBookingRequest extends PublicCarSearchRequest
             'displayed_total_cents' => ['nullable', 'integer', 'min:0', 'max:9999999999'],
             'accept_summary' => ['accepted'],
             'accept_privacy' => ['accepted'],
-            'driver_age_band' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Services\AmdRent\DriverAgePricing::BANDS))],
+            'driver_age_band' => ['required', \Illuminate\Validation\Rule::in(array_keys($this->driverAgeBands()))],
             'booking_customer_type' => ['required', 'in:private,company'],
             'company_name' => ['exclude_unless:booking_customer_type,company', 'required', 'string', 'max:191'],
             'vat_number' => ['exclude_unless:booking_customer_type,company', 'required', 'string', 'max:32', 'regex:/^[A-Z0-9 .-]+$/D'],
@@ -56,13 +59,49 @@ class PublicBookingRequest extends PublicCarSearchRequest
         $validator->after(function ($validator) {
             if ($validator->errors()->hasAny(['birthdate', 'pickup_at', 'driver_age_band'])) return;
             $age = DriverAgePricing::ageAtPickup($this->input('birthdate'), $this->input('pickup_at'));
-            $band = DriverAgePricing::bandForAge($age);
+            $legacy = $this->usesLegacyDriverAge();
+            $band = DriverAgePricing::bandForAge($age, $legacy);
             if ($band === null) {
-                $validator->errors()->add('birthdate', 'Il conducente deve avere almeno 18 anni alla data del ritiro.');
+                $validator->errors()->add('birthdate', 'Il conducente deve avere almeno '.($legacy ? 18 : 21).' anni alla data del ritiro.');
             } elseif ($band !== $this->input('driver_age_band')) {
-                $validator->errors()->add('driver_age_band', 'La data di nascita indica '.$age.' anni al ritiro: fascia «'.DriverAgePricing::BANDS[$band].'». Aggiorna la fascia e il preventivo prima di confermare.');
+                $validator->errors()->add('driver_age_band', 'La data di nascita indica '.$age.' anni al ritiro: fascia «'.$this->driverAgeBands()[$band].'». Aggiorna la fascia e il preventivo prima di confermare.');
+            } elseif (!$legacy) {
+                $agreed = $this->deliveryAgeQuote();
+                /** A delivery checkout validates the original age requirement, just like its agreed price. */
+                $minimum = $agreed !== null ? ($agreed['minimum_driver_age'] ?? null)
+                    : (($pricelist = \App\Models\VehiclePricelist::find($this->route('pricelist')))
+                        ? DriverAgePricing::minAgeForPricelist($pricelist) : null);
+                if (!in_array($minimum, [21, 24], true)) $validator->errors()->add('booking', 'Questa auto richiede una verifica delle condizioni prima di poter essere prenotata.');
+                elseif ($age < $minimum) $validator->errors()->add('birthdate', 'Per questa auto il conducente deve avere almeno '.$minimum.' anni alla data del ritiro.');
             }
         });
+    }
+
+    protected function driverAgeBands(): array
+    {
+        return $this->usesLegacyDriverAge() ? DriverAgePricing::LEGACY_BANDS : DriverAgePricing::BANDS;
+    }
+
+    private function usesLegacyDriverAge(): bool
+    {
+        $agreed = $this->deliveryAgeQuote();
+
+        return $agreed !== null && ($agreed['driver_age_policy'] ?? DriverAgePricing::LEGACY) !== DriverAgePricing::CURRENT;
+    }
+
+    private function deliveryAgeQuote(): ?array
+    {
+        if ($this->deliveryAgeQuoteResolved) return $this->resolvedDeliveryAgeQuote;
+        $this->deliveryAgeQuoteResolved = true;
+        $intent = $this->checkoutIntent();
+        if (!is_int($intent['delivery_request_id'] ?? null)) return null;
+        $case = AmdRentEnquiry::where('type', 'delivery')->find($intent['delivery_request_id']);
+
+        /** Only a server-issued checkout for the original delivery request may keep its earlier age conditions. */
+        if (!$case || (int) ($case->booking_context['pricelist'] ?? 0) !== (int) $this->route('pricelist')
+            || !is_array($case->booking_context['car'] ?? null)) return null;
+
+        return $this->resolvedDeliveryAgeQuote = $case->booking_context['car'];
     }
 
     public function getRedirectUrl(): string
