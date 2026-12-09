@@ -95,7 +95,10 @@
                         Weekend: {{ $pricelist->weekend_pct }}%
                     </span>
                     <span class="inline-flex items-center rounded bg-gray-100 dark:bg-gray-900 px-2 py-1">
-                        Km/giorno: {{ $pricelist->km_included_per_day ?? '—' }}
+                        Km/giorno: {{ $pricelist->km_included_per_day ?? 'Formula libera inclusa' }}
+                        @if($pricelist->free_mileage_supplement)
+                            · Libera +{{ number_format($pricelist->free_mileage_supplement['amount_cents'] / 100, 2, ',', '.') }} € {{ $pricelist->free_mileage_supplement['unit'] === 'day' ? 'al giorno' : 'per noleggio' }}
+                        @endif
                     </span>
                     <span class="inline-flex items-center rounded bg-gray-100 dark:bg-gray-900 px-2 py-1">
                         Km extra: {{ $pricelist->extra_km_cents ? number_format($pricelist->extra_km_cents/100,2,',','.') : '—' }} €/km
@@ -186,13 +189,13 @@
                             <button type="button" wire:click="setMileageMode('100')" @disabled(!$this->canEdit) aria-pressed="{{ $km_included_per_day === 100 ? 'true' : 'false' }}" class="rounded border px-3 py-2 {{ $km_included_per_day === 100 ? 'bg-slate-800 text-white' : '' }}">100 km/giorno</button>
                             <button type="button" wire:click="setMileageMode('unlimited')" @disabled(!$this->canEdit) aria-pressed="{{ $km_included_per_day === null ? 'true' : 'false' }}" class="rounded border px-3 py-2 {{ $km_included_per_day === null ? 'bg-slate-800 text-white' : '' }}">Formula libera, senza limite giornaliero</button>
                         </div>
-                        <p class="text-sm app-muted">Per AMD Rent scegli 100 km al giorno oppure la formula libera senza limite giornaliero. <strong>Entrambe prevedono un massimo di 2.600 km mensili.</strong> I chilometri eccedenti si pagano in sede al rientro, al costo indicato sotto.</p>
-                        <p class="text-sm app-muted mt-2">Condizione attuale: <strong>{{ $km_included_per_day === null ? 'formula libera, senza limite giornaliero' : $km_included_per_day.' km al giorno' }}</strong>. Lascia il campo vuoto per la formula libera.</p>
+                        <p class="text-sm app-muted">Scegli la formula inclusa nel prezzo. <strong>Entrambe prevedono un massimo di 2.600 km mensili.</strong> Il costo km extra si applica al rientro.</p>
+                        <p class="text-sm app-muted mt-2">Condizione attuale: <strong>{{ $km_included_per_day === null ? 'formula libera, senza limite giornaliero' : $km_included_per_day.' km al giorno' }}</strong>. Con il campo vuoto la Libera è già inclusa.</p>
                         @if($km_included_per_day !== null && $km_included_per_day !== 100)
                             <p class="rounded border p-3 mt-2" role="status">Il valore attuale di {{ $km_included_per_day }} km al giorno è da verificare: per rendere prenotabile questa offerta su AMD Rent scegli 100 km al giorno oppure la formula libera, poi salva e pubblica il listino. Il valore esistente viene conservato finché non lo modifichi.</p>
                         @endif
                     @endif
-                    <input type="number" min="0" wire:model.lazy="km_included_per_day" @disabled(!$this->canEdit)
+                    <input type="number" min="0" wire:model.lazy="km_included_per_day" @disabled(!$this->canEdit || $offer_free_mileage)
                            class="mt-1 w-full rounded border-gray-300 dark:bg-gray-900 dark:border-gray-700">
                     @error('km_included_per_day')<p class="text-sm text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>@enderror
                 </div>
@@ -205,6 +208,7 @@
                     @error('extra_km_eur')<p class="text-sm text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>@enderror
                 </div>
 
+                @include('livewire.vehicles.mileage-supplement')
                 <div>
                     <label class="block text-sm font-medium">Cauzione (€)</label>
                     <p class="text-sm app-muted">{{ $depositHelp }}</p>

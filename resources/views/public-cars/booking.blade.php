@@ -12,20 +12,19 @@
     $canChoosePickup = !$fixedDelivery && empty($car['delivery_request_id']) && ($car['custom_delivery_enabled'] ?? false);
     $customReturn = !empty($car['return_address']);
     $checkoutQuote = $checkoutQuote ?? $car;
-    $canSelectExtras = !empty($bookingOptions['extras']);
+    $canSelectExtras = !empty($bookingOptions['extras']) || isset($car['free_mileage_offer']);
     $onlineDue = \App\Services\AmdRent\DeliveryQuotes::onlineDue($checkoutQuote);
     $currentTerms = \App\Services\AmdRent\BookingPaymentPolicy::isService($car);
     $needsOnlinePayment = ($currentTerms || config('amd_rent.payment_mode') === 'stripe') && $onlineDue > 0;
     $legalSnapshot = $car['legal_documents'] ?? null;
     $legalVersion = $legalSnapshot['version'] ?? app(\App\Services\LegalDocuments::class)->currentBookingVersion();
-    $paymentSchedule = \App\Services\AmdRent\BookingPaymentPolicy::pickupSchedule($checkoutQuote, $checkoutQuote['days'], $onlineDue);
 @endphp
 @if(!empty($deliveryRequestUrl))
     <a class="amd-back" href="{{ $deliveryRequestUrl }}">Torna alla proposta</a>
 @else
     <a class="amd-back" href="{{ route($routePrefix.'.show', ['pricelist' => $car['id']] + $browseFilters) }}">Torna all’auto</a>
 @endif
-<div class="amd-page-heading"><h1>{{ $fixedDelivery ? 'Richiedi disponibilità' : 'Prenota la tua auto' }}</h1><p>{{ $fixedDelivery ? 'Controlla auto, luoghi e date e inserisci i tuoi recapiti. Il noleggiatore confermerà auto e appuntamenti prima del pagamento.' : 'Controlla il riepilogo e inserisci i tuoi recapiti. La quota online e il saldo al ritiro sono indicati nel riepilogo.' }}</p></div>
+<div class="amd-page-heading"><h1>{{ $fixedDelivery ? 'Richiedi disponibilità' : 'Prenota la tua auto' }}</h1><p>{{ $fixedDelivery ? 'Controlla auto, luoghi e date e inserisci i tuoi recapiti. Il noleggiatore confermerà auto e appuntamenti prima del pagamento.' : 'Controlla le condizioni del noleggio e inserisci i tuoi dati. Trovi gli importi e le scadenze nel riepilogo.' }}</p></div>
 <div class="amd-detail amd-booking-layout">
     <aside class="amd-quote" aria-labelledby="booking-summary-title">@include('public-cars.partials.booking-summary', ['car' => $checkoutQuote])</aside>
     <form method="post" action="{{ route($routePrefix.'.booking.store', $car['id']) }}" class="amd-detail-info amd-booking-form" data-booking-form aria-label="Dati per la prenotazione"
@@ -38,18 +37,17 @@
         @if($customReturn && empty($car['delivery_request_id']))<input type="hidden" name="request_custom_return" value="1">@endif
         @if($errors->any())<div class="amd-errors" role="alert" tabindex="-1" data-booking-errors><strong>Controlla i dati prima di confermare.</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         @if(isset($bookingOptions))
-            @include('public-cars.partials.booking-options')
+            <div class="amd-checkout-choices">
+                @if($currentTerms && $canSelectExtras)
+                    <a class="amd-mobile-price" href="#booking-summary-title" aria-label="Rivedi il riepilogo del prezzo" hidden>
+                        <span>{{ $fixedDelivery ? 'Totale richiesto' : 'Totale IVA inclusa' }}<strong data-options-total></strong></span>
+                        <span data-options-online-summary>{{ $fixedDelivery ? 'Online se confermato' : 'Ora online' }}<strong data-options-online></strong></span>
+                    </a>
+                @endif
+                @include('public-cars.partials.booking-options')
+            </div>
         @else
             @include('public-cars.partials.agreed-options', ['terms' => $car])
-        @endif
-        @if($canSelectExtras)
-            <div class="amd-extras-total" role="status">
-                <p>Totale IVA inclusa <strong data-options-total>{{ number_format(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($checkoutQuote) / 100, 2, ',', '.') }} €</strong></p>
-                <p data-options-online-summary @unless($needsOnlinePayment) hidden @endunless>
-                    {{ $currentTerms ? 'Servizio di prenotazione online (10%)' : 'Quota online' }}{{ $fixedDelivery ? ' prevista' : '' }} <strong data-options-online>{{ number_format($onlineDue / 100, 2, ',', '.') }} €</strong>
-                    · {{ $paymentSchedule['due_cents'] === null ? 'Pagamenti presso il noleggiatore' : 'Da pagare al ritiro' }} <strong data-options-balance>@if($paymentSchedule['due_cents'] === null)Primo periodo al ritiro, successivi ogni 30 giorni o secondo accordi scritti.@else{{ number_format($paymentSchedule['due_cents'] / 100, 2, ',', '.') }} €@endif</strong>
-                </p>
-            </div>
         @endif
         <h2>Dati del conducente</h2>
         <p>Non serve creare un account. I recapiti saranno disponibili al noleggiatore che gestirà la prenotazione. @if(!$accountContact)<a href="{{ $loginUrl ?? route('public-account.login') }}">Accedi</a> per usare i dati del tuo profilo.@endif</p>
@@ -89,6 +87,13 @@
         @error('accept_conditions')<p class="amd-field-error">{{ $message }}</p>@enderror
         @endif
         <label class="amd-booking-accept" for="accept-summary"><input id="accept-summary" name="accept_summary" type="checkbox" value="1" required><span>Ho controllato date, sede, importi e condizioni dell’offerta. Accetto la quota online e le modalità di pagamento indicate nel riepilogo. Se richiedo una consegna personalizzata, attendo prima la proposta del noleggiatore.</span></label>
+        @if($currentTerms)
+            <div class="amd-checkout-reminder">
+                <a href="#booking-summary-title">Rivedi il riepilogo</a>
+                <span>{{ $fixedDelivery ? 'Totale richiesto' : 'Totale IVA inclusa' }} <strong data-options-total>{{ number_format(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($checkoutQuote) / 100, 2, ',', '.') }} €</strong></span>
+                @unless($fixedDelivery)<span data-options-online-summary @unless($needsOnlinePayment) hidden @endunless>Ora online <strong data-options-online>{{ number_format($onlineDue / 100, 2, ',', '.') }} €</strong></span>@endunless
+            </div>
+        @endif
         <button class="amd-button" type="submit" data-checkout-submit data-delivery-checkout-label="Richiedi disponibilità" data-standard-checkout-label="{{ $needsOnlinePayment ? 'Prosegui al pagamento' : 'Conferma prenotazione' }}">{{ $requestDelivery ? 'Richiedi disponibilità' : ($needsOnlinePayment ? 'Prosegui al pagamento' : 'Conferma prenotazione') }}</button>
         <p class="amd-booking-help">Disponibilità e prezzo vengono ricontrollati alla conferma.</p>
     </form>

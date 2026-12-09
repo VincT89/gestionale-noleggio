@@ -4,6 +4,28 @@
     $money = fn (int $cents) => number_format($cents / 100, 2, ',', '.').' €';
 @endphp
 
+@if(isset($car['free_mileage_offer']))
+    @php
+        $mileageOffer = $car['free_mileage_offer'];
+        $freeSelected = ($checkoutQuote['mileage_selection']['formula'] ?? 'standard') === 'libera';
+    @endphp
+    <fieldset class="amd-mileage-choices">
+        <legend>Chilometraggio</legend>
+        <div class="amd-mileage-grid">
+            <label>
+                <input type="radio" name="mileage_formula" value="standard" data-mileage-price="0" data-mileage-label="{{ \App\Services\AmdRent\MileageTerms::description(['km_per_day' => 100]) }}" @checked(!$freeSelected) required>
+                <span><b>Standard</b><small>100 km al giorno</small></span><strong>Inclusa</strong>
+            </label>
+            <label>
+                <input type="radio" name="mileage_formula" value="libera" data-mileage-price="{{ $mileageOffer['total_cents'] }}" data-mileage-label="{{ \App\Services\AmdRent\MileageTerms::description(['km_per_day' => null]) }}" @checked($freeSelected) required>
+                <span><b>Libera</b><small>Senza limite giornaliero</small></span>
+                <strong>+{{ $money($mileageOffer['total_cents']) }}<small>{{ $mileageOffer['unit'] === 'rental' ? 'per noleggio' : ($car['days'] > 1 ? \App\Services\AmdRent\MileageTerms::supplementLabel($mileageOffer) : 'al giorno') }}</small></strong>
+            </label>
+        </div>
+        <p>Entrambe le formule prevedono un <strong>massimo di 2.600 km mensili</strong>. Chilometri extra a {{ $money($car['extra_km_cents']) }}/km, da pagare in sede al rientro.</p>
+        @error('mileage_formula')<p class="amd-field-error">{{ $message }}</p>@enderror
+    </fieldset>
+@endif
 <section class="amd-booking-options" aria-labelledby="booking-options-title">
     <h2 id="booking-options-title">Protezione ed extra</h2>
     <div class="amd-option-panel amd-protection-panel amd-protection-standard">

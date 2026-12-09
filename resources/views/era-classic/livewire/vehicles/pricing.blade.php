@@ -95,7 +95,10 @@
                         Weekend: {{ $pricelist->weekend_pct }}%
                     </span>
                     <span class="inline-flex items-center rounded bg-gray-100 dark:bg-gray-900 px-2 py-1">
-                        Km/giorno: {{ $pricelist->km_included_per_day ?? '—' }}
+                        Km/giorno: {{ $pricelist->km_included_per_day ?? 'Formula libera inclusa' }}
+                        @if($pricelist->free_mileage_supplement)
+                            · Libera +{{ number_format($pricelist->free_mileage_supplement['amount_cents'] / 100, 2, ',', '.') }} € {{ $pricelist->free_mileage_supplement['unit'] === 'day' ? 'al giorno' : 'per noleggio' }}
+                        @endif
                     </span>
                     <span class="inline-flex items-center rounded bg-gray-100 dark:bg-gray-900 px-2 py-1">
                         Km extra: {{ $pricelist->extra_km_cents ? number_format($pricelist->extra_km_cents/100,2,',','.') : '—' }} €/km
@@ -181,7 +184,7 @@
 
                 <div>
                     <label class="block text-sm font-medium">Km inclusi al giorno</label>
-                    <input type="number" min="0" wire:model.lazy="km_included_per_day" @disabled(!$this->canEdit)
+                    <input type="number" min="0" wire:model.lazy="km_included_per_day" @disabled(!$this->canEdit || $offer_free_mileage)
                            class="mt-1 w-full rounded border-gray-300 dark:bg-gray-900 dark:border-gray-700">
                     @error('km_included_per_day')<p class="text-sm text-red-600 mt-1">{{ $message }}</p>@enderror
                 </div>
@@ -194,6 +197,7 @@
                     @error('extra_km_eur')<p class="text-sm text-red-600 mt-1">{{ $message }}</p>@enderror
                 </div>
 
+                @include('livewire.vehicles.mileage-supplement')
                 <div>
                     <label class="block text-sm font-medium">Cauzione (€)</label>
                     <p class="text-sm text-gray-600 dark:text-gray-300">{{ $depositHelp }}</p>

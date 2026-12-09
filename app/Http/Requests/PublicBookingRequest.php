@@ -33,6 +33,7 @@ class PublicBookingRequest extends PublicCarSearchRequest
             'birthdate' => ['bail', 'required', 'string', 'date_format:Y-m-d', 'before_or_equal:today'],
             'checkout_token' => ['required', 'string', 'max:8192'],
             'extras' => ['sometimes', 'array', 'list', 'max:100'],
+            'mileage_formula' => ['sometimes', 'required', 'string', 'in:standard,libera'],
             'extras.*' => ['required', 'integer', 'min:1', 'distinct'],
             'displayed_total_cents' => ['nullable', 'integer', 'min:0', 'max:9999999999'],
             'accept_summary' => ['accepted'],

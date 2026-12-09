@@ -10,6 +10,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Url;
 use Livewire\WithPagination;
 use Livewire\Component;
@@ -40,6 +41,9 @@ class Pricing extends Component
     public float $base_daily_eur = 35.0;
     public int $weekend_pct = 0;
     public ?int $km_included_per_day = null;
+    public bool $offer_free_mileage = false;
+    public ?string $free_mileage_eur = null;
+    public string $free_mileage_unit = 'day';
     public ?float $extra_km_eur = null;
     public ?float $deposit_eur = null;
     public array $driver_age_rules = [
@@ -93,6 +97,10 @@ class Pricing extends Component
     private function recomputeFlags(): void
     {
         $this->canEdit = (!$this->pricelist) || ($this->pricelist->status === 'draft');
+        $rule = $this->pricelist?->free_mileage_supplement;
+        $this->offer_free_mileage = $rule !== null;
+        $this->free_mileage_unit = $rule['unit'] ?? 'day';
+        $this->free_mileage_eur = isset($rule['amount_cents']) ? number_format($rule['amount_cents'] / 100, 2, '.', '') : null;
         $this->loadDriverAgeRules();
     }
 
@@ -101,6 +109,13 @@ class Pricing extends Component
         abort_unless(auth()->user()->hasRole('admin') && $this->canEdit, 403);
         abort_unless(in_array($mode, ['100', 'unlimited'], true), 422);
         $this->km_included_per_day = $mode === '100' ? 100 : null;
+        if ($mode === 'unlimited') $this->offer_free_mileage = false;
+    }
+
+    public function updatedOfferFreeMileage(): void
+    {
+        abort_unless(auth()->user()->hasRole('admin') && $this->canEdit, 403);
+        if ($this->offer_free_mileage) $this->km_included_per_day = 100;
     }
 
     private function loadDriverAgeRules(): void
@@ -172,6 +187,12 @@ class Pricing extends Component
             'second_driver_daily_eur' => ['nullable','numeric','min:0'],
         ];
         if (auth()->user()->hasRole('admin')) {
+            if ($this->offer_free_mileage) {
+                $rules['km_included_per_day'] = ['required', 'integer', 'in:100'];
+                $rules['extra_km_eur'][0] = 'required';
+                $rules['free_mileage_unit'] = ['required', 'in:day,rental'];
+                $rules['free_mileage_eur'] = ['required', 'numeric', 'min:0.01', 'max:42949672.95', 'decimal:0,2'];
+            }
             $rules['driver_age_rules'] = ['array:age_21,age_22_23,age_24_plus'];
             foreach (array_keys(\App\Services\AmdRent\DriverAgePricing::BANDS) as $band) {
                 $prefix = 'driver_age_rules.'.$band;
@@ -179,6 +200,8 @@ class Pricing extends Component
                 $rules[$prefix.'.amount'] = [\Illuminate\Validation\Rule::requiredIf((bool) ($this->driver_age_rules[$band]['enabled'] ?? false)), 'nullable', 'numeric', 'min:0', 'max:100000', 'decimal:0,2'];
                 $rules[$prefix.'.unit'] = ['required', 'in:day,rental'];
             }
+        } elseif ($this->pricelist?->free_mileage_supplement !== null) {
+            $rules['extra_km_eur'][0] = 'required';
         }
         return $rules;
     }
@@ -218,7 +241,12 @@ class Pricing extends Component
     // CREA/AGGIORNA BOZZA (mai attiva qui)
     public function saveDraft(): void
     {
-        $this->validate();
+        $this->validate(null, [
+            'free_mileage_eur.*' => 'Inserisci un supplemento positivo in euro, con al massimo due decimali.',
+            'free_mileage_unit.*' => 'Scegli un importo al giorno oppure fisso per noleggio.',
+            'extra_km_eur.required' => 'Indica il costo di ogni chilometro eccedente.',
+            'km_included_per_day.in' => 'Per offrire entrambe le formule, la Standard deve includere 100 km al giorno.',
+        ]);
         if (!auth()->user()->can('vehicle_pricing.create') && !auth()->user()->can('vehicle_pricing.update')) abort(403);
 
         $renterOrgId = $this->currentRenterOrgId() ?? $this->pricelist?->renter_org_id;
@@ -246,6 +274,19 @@ class Pricing extends Component
         ];
 
         if (auth()->user()->hasRole('admin')) {
+            /** Keep ordinary drafts writable while ERA and the public site are being updated separately. */
+            if ($this->offer_free_mileage) {
+                if (!Schema::hasColumn('vehicle_pricelists', 'free_mileage_supplement')) {
+                    $this->addError('free_mileage_eur', 'Per attivare il supplemento occorre prima aggiornare il database di ERA.');
+                    return;
+                }
+                $payload['free_mileage_supplement'] = [
+                    'amount_cents' => (int) round((float) $this->free_mileage_eur * 100),
+                    'unit' => $this->free_mileage_unit,
+                ];
+            } elseif ($this->pricelist?->free_mileage_supplement !== null) {
+                $payload['free_mileage_supplement'] = null;
+            }
             /** Historical brackets remain available to already accepted quotes; Admin confirms each new bracket explicitly. */
             $ageRules = $this->pricelist?->driver_age_supplements ?? [];
             foreach (array_keys(\App\Services\AmdRent\DriverAgePricing::BANDS) as $band) {
@@ -255,6 +296,10 @@ class Pricing extends Component
             }
             $ageRules['_public_age_policy'] = \App\Services\AmdRent\DriverAgePricing::CURRENT;
             $payload['driver_age_supplements'] = $ageRules;
+        } elseif ($this->pricelist?->free_mileage_supplement !== null) {
+            /** A renter editing another field must neither remove the paid choice nor turn it into an included benefit. */
+            $payload['free_mileage_supplement'] = $this->pricelist->free_mileage_supplement;
+            $payload['km_included_per_day'] = 100;
         }
 
         if ($this->pricelist && $this->pricelist->status === 'draft') {

@@ -61,7 +61,7 @@ class DeliveryQuotes
 
     public static function proposedTotal(array $requestedCar, int $fee): int
     {
-        $extras = BookingOptions::total($requestedCar['selected_extras'] ?? []);
+        $extras = BookingOptions::total($requestedCar['selected_extras'] ?? []) + ($requestedCar['mileage_selection']['total_cents'] ?? 0);
         return ($requestedCar['rental_total_cents'] ?? ($requestedCar['total_cents'] - $extras)) + $fee + $extras;
     }
 

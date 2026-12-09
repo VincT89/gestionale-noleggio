@@ -109,6 +109,7 @@ class PublicVehicleSearch
                 $result['total_cents'] += $fee;
                 if ($returnPoint) $result['return_destination'] = $returnPoint;
             }
+            if (!$agreedQuote) $result = \App\Services\AmdRent\MileageTerms::offer($result, $pricelist->free_mileage_supplement);
             if ($budget !== null && \App\Services\AmdRent\BookingPaymentPolicy::customerTotal($result) > $budget) continue;
             $results->push($result);
         }

@@ -27,7 +27,7 @@ class PublicBookingService
         if (!empty($car['return_destination'])) {
             $values['return_destination'] = array_map(fn ($key) => number_format((float) $car['return_destination'][$key], 7, '.', ''), ['lat', 'lng']);
         }
-        foreach (['standard_protection', 'selected_extras', 'driver_age'] as $field) {
+        foreach (['standard_protection', 'selected_extras', 'driver_age', 'free_mileage_offer', 'mileage_selection'] as $field) {
             if (isset($car[$field])) {
                 $values[$field] = Arr::sortRecursive($car[$field]);
             }
@@ -116,7 +116,7 @@ class PublicBookingService
                     .'Completare i dati del conducente e il contratto prima della consegna.',
             ]));
             $car['booking_details'] = $intent['booking_details'] ?? [];
-            $agreedOptions = Arr::only($car, ['standard_protection', 'selected_extras', 'driver_age', 'booking_details']);
+            $agreedOptions = Arr::only($car, ['standard_protection', 'selected_extras', 'driver_age', 'booking_details', 'mileage_selection']);
             if (isset($agreedOptions['standard_protection'])) {
                 $rental->coverage()->create(BookingOptions::rentalCoverage($agreedOptions));
             }

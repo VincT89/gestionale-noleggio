@@ -254,7 +254,8 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
     {
         config(['era.modern_for_renters' => $modern]);
         $legacyRules = ['18_21' => ['amount_cents' => 1000, 'unit' => 'day'], 'over_21' => ['amount_cents' => 500, 'unit' => 'rental']];
-        $this->offer(1, 2, price: ['driver_age_supplements' => $legacyRules]);
+        $mileage = ['amount_cents' => 1300, 'unit' => 'rental'];
+        $this->offer(1, 2, price: ['driver_age_supplements' => $legacyRules, 'free_mileage_supplement' => $mileage]);
         DB::table('vehicle_assignments')->insert(['vehicle_id' => 1, 'renter_org_id' => 2, 'start_at' => '2026-01-01']);
         foreach ([91 => 'vehicle_pricing.viewAny', 92 => 'vehicle_pricing.create'] as $id => $name) {
             DB::table('permissions')->insert(['id' => $id, 'name' => $name]);
@@ -266,9 +267,13 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
             ->assertSee('2.600 km mensili')->assertSee('formula libera senza limite giornaliero')
             ->assertSee('La cauzione si versa in sede')->assertSee('servizio di prenotazione online di AMD Rent (10% aggiuntivo)')
             ->assertDontSee('chilometri illimitati')->assertDontSee('acconto online')
-            ->assertDontSee('Supplementi per età del conducente')->set('driver_age_rules.18_21.enabled', true)
+            ->assertDontSee('Offri Formula Libera con supplemento')->set('free_mileage_eur', '0.01')
+            ->set('extra_km_eur', null)->call('saveDraft')->assertHasErrors(['extra_km_eur'])->set('extra_km_eur', 0.30)
+            ->set('km_included_per_day', null)->assertDontSee('Supplementi per età del conducente')->set('driver_age_rules.18_21.enabled', true)
             ->set('driver_age_rules.18_21.amount', 0)->call('saveDraft')->assertHasNoErrors();
         $this->assertSame($legacyRules, VehiclePricelist::where('status', 'draft')->sole()->driver_age_supplements);
+        $this->assertSame($mileage, VehiclePricelist::where('status', 'draft')->sole()->free_mileage_supplement);
+        $this->assertSame(100, VehiclePricelist::where('status', 'draft')->sole()->km_included_per_day);
     }
 
     public function test_delivery_proposal_preserves_the_age_supplement_after_a_list_change(): void
@@ -296,6 +301,153 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         $this->post(route('public-cars.booking.store', 1), $this->form($review))->assertStatus(303);
         $this->assertSame(37000, PublicBooking::sole()->total_cents);
         $this->assertSame(21, PublicBooking::sole()->quote_snapshot['booking_details']['driver_age_at_pickup']);
+    }
+
+    public function test_existing_pricing_still_works_before_the_optional_mileage_column_is_installed(): void
+    {
+        $this->car();
+        (require database_path('migrations/2026_12_09_120000_add_free_mileage_supplement_to_vehicle_pricelists.php'))->down();
+        $this->checkout()->assertDontSee('name="mileage_formula"', false);
+        $this->actingAs($this->publisher());
+        Livewire::test(Pricing::class, ['vehicle' => Vehicle::first()])
+            ->call('setTab', 'settings')->call('saveDraft')->assertHasNoErrors()
+            ->set('offer_free_mileage', true)->set('free_mileage_eur', '15')
+            ->call('saveDraft')->assertHasErrors(['free_mileage_eur'])->assertSee('aggiornare il database di ERA');
+        $this->assertSame(1, VehiclePricelist::where('status', 'draft')->count());
+    }
+
+    public function test_mileage_admin_sets_daily_or_fixed_price_on_draft_and_can_disable_it(): void
+    {
+        $this->car(['km_included_per_day' => null]);
+        $this->actingAs($this->publisher());
+        $form = Livewire::test(Pricing::class, ['vehicle' => Vehicle::first()])->call('duplicateActiveToDraft')
+            ->assertSee('Offri Formula Libera con supplemento')->assertSet('offer_free_mileage', false)
+            ->set('offer_free_mileage', true)->assertSet('km_included_per_day', 100)
+            ->assertSee('Al giorno')->assertSee('Fisso per noleggio')
+            ->call('saveDraft')->assertHasErrors(['free_mileage_eur'])
+            ->set('free_mileage_eur', '0')->call('saveDraft')->assertHasErrors(['free_mileage_eur'])
+            ->set('free_mileage_eur', '1.234')->set('free_mileage_unit', 'week')->call('saveDraft')
+            ->assertHasErrors(['free_mileage_eur', 'free_mileage_unit'])
+            ->set('free_mileage_eur', '15.05')->set('free_mileage_unit', 'day')->call('saveDraft')->assertHasNoErrors();
+        $draft = VehiclePricelist::where('status', 'draft')->sole();
+        $this->assertSame(['amount_cents' => 1505, 'unit' => 'day'], $draft->free_mileage_supplement);
+        $this->assertNull(VehiclePricelist::where('status', 'active')->sole()->km_included_per_day);
+        $form->set('free_mileage_unit', 'rental')->call('saveDraft')->assertHasNoErrors()->call('publish');
+        $this->assertSame('rental', VehiclePricelist::forPublicRental()->sole()->free_mileage_supplement['unit']);
+        $form->call('duplicateActiveToDraft')->assertSet('free_mileage_eur', '15.05')->assertSet('free_mileage_unit', 'rental')
+            ->set('offer_free_mileage', false)->call('saveDraft')->assertHasNoErrors();
+        $this->assertNull(VehiclePricelist::where('status', 'draft')->sole()->free_mileage_supplement);
+    }
+
+    public static function mileageChoices(): array
+    {
+        return [
+            'one day standard' => [1, 'day', 'standard', 0],
+            'one day free' => [1, 'day', 'libera', 1505],
+            'three days daily' => [3, 'day', 'libera', 4515],
+            'three days fixed' => [3, 'rental', 'libera', 1505],
+            'monthly schedule' => [30, 'rental', 'libera', 1505],
+        ];
+    }
+
+    #[DataProvider('mileageChoices')]
+    public function test_mileage_selection_and_stripe_amount_are_frozen(int $days, string $unit, string $formula, int $charge): void
+    {
+        $this->car(['free_mileage_supplement' => ['amount_cents' => 1505, 'unit' => $unit]]);
+        $page = $this->checkout(['return_at' => now()->addDays(2 + $days)->format('Y-m-d\T10:00')])
+            ->assertSee('name="mileage_formula"', false)->assertSee('Dettaglio del prezzo');
+        $this->assertSame('standard', $page->viewData('checkoutQuote')['mileage_selection']['formula']);
+        $this->assertSame(10000 * $days, $page->viewData('checkoutQuote')['total_cents']);
+        $total = 10000 * $days + $charge;
+        $fee = intdiv($total + 5, 10);
+        $this->post(route('public-cars.booking.store', 1), $this->form($page, [
+            'mileage_formula' => $formula, 'displayed_total_cents' => $total, 'mileage_amount_cents' => 1,
+        ]))->assertStatus(303);
+        $booking = PublicBooking::sole();
+        $this->assertSame($total, $booking->total_cents);
+        $this->assertSame($total + $fee, $booking->customer_total_cents);
+        $this->assertSame($fee, $booking->online_due_cents);
+        Http::assertSent(fn ($request) => (int) $request['line_items'][0]['price_data']['unit_amount'] === $fee);
+        $this->assertSame($days >= 30 ? null : $total, $booking->pickup_due_cents);
+        $this->assertSame(50000, $booking->deposit_cents);
+        $selection = $booking->quote_snapshot['mileage_selection'];
+        $this->assertSame($charge, $selection['total_cents']);
+        $this->assertSame($formula, $selection['formula']);
+        $this->assertArrayNotHasKey('free_mileage_offer', $booking->quote_snapshot);
+        $snapshot = RentalContractSnapshot::sole()->pricing_snapshot;
+        $this->assertSame($selection, $snapshot['amd_rent_options']['mileage_selection']);
+        $this->assertSame($charge ? null : 100, $snapshot['km_daily_limit']);
+        $this->assertSame(2600, $snapshot['monthly_km_limit']);
+        VehiclePricelist::sole()->update(['free_mileage_supplement' => null, 'extra_km_cents' => 99]);
+        $pdf = view('pdfs.public-booking', ['booking' => $booking, 'car' => $booking->quote_snapshot])->render();
+        $pdf = strip_tags($pdf);
+        $this->assertStringContainsString('0,30 EUR/km', $pdf);
+        if ($charge) {
+            $this->assertStringContainsString('Supplemento Formula Libera', $pdf);
+            $this->assertStringContainsString($unit === 'day' ? '15,05 € al giorno' : '15,05 € per noleggio', $pdf);
+            $this->get($booking->confirmationUrl())->assertOk()->assertSee('nessun limite giornaliero')->assertSee('0,30 €/km');
+        } else {
+            $this->assertStringNotContainsString('Supplemento Formula Libera', $pdf);
+        }
+    }
+
+    public function test_mileage_cannot_be_forged_omitted_or_repriced_after_opening_checkout(): void
+    {
+        $this->car();
+        $store = route('public-cars.booking.store', 1);
+        $plain = $this->checkout()->assertDontSee('name="mileage_formula"', false);
+        $this->post($store, $this->form($plain, ['mileage_formula' => 'libera']))->assertSessionHasErrors('mileage_formula');
+        VehiclePricelist::sole()->update(['free_mileage_supplement' => ['amount_cents' => 1500, 'unit' => 'day']]);
+        $page = $this->checkout();
+        $this->post($store, $this->form($page))->assertSessionHasErrors('mileage_formula');
+        $this->post($store, $this->form($page, ['mileage_formula' => 'unknown']))->assertSessionHasErrors('mileage_formula');
+        $this->post($store, $this->form($page, ['mileage_formula' => 'libera', 'displayed_total_cents' => 30000]))->assertSessionHasErrors('extras');
+        $this->assertSame(34500, $this->checkout()->viewData('checkoutQuote')['total_cents']);
+        VehiclePricelist::sole()->update(['free_mileage_supplement' => ['amount_cents' => 1500, 'unit' => 'rental']]);
+        $this->post($store, $this->form($page, ['mileage_formula' => 'libera', 'displayed_total_cents' => 31500]))->assertSessionHasErrors('booking');
+        VehiclePricelist::sole()->update(['km_included_per_day' => null]);
+        $this->checkout()->assertDontSee('name="mileage_formula"', false)->assertSee('nessun limite giornaliero');
+        $this->assertDatabaseCount('public_bookings', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_mileage_is_separate_from_plus_age_and_vehicle_rate(): void
+    {
+        $this->car(['driver_age_supplements' => $this->ageRules(), 'free_mileage_supplement' => ['amount_cents' => 1500, 'unit' => 'day']]);
+        $plus = AmdRentOption::create(['organization_id' => 1, 'kind' => 'plus', 'name' => 'AMD Plus', 'published' => true,
+            'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800,
+            'coverage' => ['kasko' => 50000]]);
+        $page = $this->checkout(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_21']);
+        $this->post(route('public-cars.booking.store', 1), $this->form($page, [
+            'mileage_formula' => 'libera', 'extras' => [$plus->id], 'displayed_total_cents' => 21300,
+        ]))->assertStatus(303);
+        $booking = PublicBooking::sole();
+        $this->assertSame(8800, $booking->quote_snapshot['selected_extras'][0]['total_cents']);
+        $this->assertSame(2130, $booking->online_due_cents);
+    }
+
+    public function test_mileage_delivery_retains_the_original_rate_once_and_rejects_reselection(): void
+    {
+        $this->car(['free_mileage_supplement' => ['amount_cents' => 1500, 'unit' => 'day']]);
+        \App\Models\Location::first()->update(['lat' => 41.12, 'lng' => 16.86]);
+        $delivery = \App\Models\PublicDeliveryLocation::first();
+        $delivery->update(['custom_delivery_enabled' => true, 'delivery_origin_location_id' => 1, 'delivery_radius_km' => 10, 'custom_delivery_fee_cents' => 3000]);
+        $this->startSession();
+        $point = app(\App\Services\Geocoding\PlaceSelection::class)->issue([['label' => 'Hotel dimostrativo, Bari', 'lat' => 41.12, 'lng' => 16.86]])[0];
+        $page = $this->checkout(['place_id' => $delivery->public_pickup_place_id, 'request_delivery' => 1,
+            'delivery_address' => $point['label'], 'delivery_place' => $point['token']]);
+        $this->post(route('public-cars.booking.store', 1), $this->form($page, ['mileage_formula' => 'libera', 'displayed_total_cents' => 37500]))->assertStatus(303);
+        $case = \App\Models\AmdRentEnquiry::sole();
+        $this->assertSame(38500, DeliveryQuotes::proposedTotal($case->booking_context['car'], 4000));
+        $case->update(['status' => 'quoted', 'delivery_fee_cents' => 4000, 'quote_expires_at' => '2026-09-09', 'revision' => 2]);
+        VehiclePricelist::sole()->update(['free_mileage_supplement' => null, 'extra_km_cents' => 90]);
+        $review = $this->post(\Illuminate\Support\Facades\URL::signedRoute('public-enquiries.accept', ['reference' => $case->reference]), ['accept_quote' => 1])
+            ->assertOk()->assertDontSee('name="mileage_formula"', false)->assertSee('15,00 € al giorno');
+        $this->assertSame(38500, $review->viewData('car')['total_cents']);
+        $this->post(route('public-cars.booking.store', 1), $this->form($review, ['mileage_formula' => 'standard']))->assertSessionHasErrors('mileage_formula');
+        $this->post(route('public-cars.booking.store', 1), $this->form($review))->assertStatus(303);
+        $this->assertSame(3850, PublicBooking::sole()->online_due_cents);
+        $this->assertSame(30, PublicBooking::sole()->quote_snapshot['extra_km_cents']);
     }
 
     public function test_company_data_is_escaped_in_confirmations_and_documents(): void

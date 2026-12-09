@@ -8,9 +8,24 @@
     $online = isset($booking) ? $booking->online_due_cents : \App\Services\AmdRent\DeliveryQuotes::onlineDue($car);
     $schedule = isset($booking) ? $booking->payment_schedule : \App\Services\AmdRent\BookingPaymentPolicy::pickupSchedule($car, $car['days'], $online);
 @endphp
-<h2 id="booking-summary-title">Il tuo noleggio</h2>
-@if(!isset($booking) && $car['has_photo'])<img class="amd-booking-car-photo" src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" width="360" height="200">@if($car['photo_is_reference'])<small>Immagine indicativa del modello</small>@endif @endif
-<h3>{{ $car['title'] }}</h3>
+<div class="amd-trip-head">
+    @if(!isset($booking) && $car['has_photo'])
+        <img src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" width="98" height="65">
+    @endif
+    <div><h2 id="booking-summary-title">Il tuo noleggio</h2>
+        <h3>{{ $car['title'] }}</h3>
+        @if(!isset($booking) && $car['has_photo'] && $car['photo_is_reference'])<small>Immagine indicativa del modello</small>@endif
+    </div>
+</div>
+@if($currentTerms)
+    @include('public-cars.partials.payment-summary')
+@endif
+<div class="amd-trip-info">
+<dl class="amd-quote-lines">
+    <div><dt>Ritiro</dt><dd>{{ \Carbon\CarbonImmutable::parse($filters['pickup_at'])->format('d/m/Y H:i') }}</dd></div>
+    <div><dt>Riconsegna</dt><dd>{{ \Carbon\CarbonImmutable::parse($filters['return_at'])->format('d/m/Y H:i') }}</dd></div>
+    <div><dt>Durata tariffata</dt><dd>{{ $car['days'] }} {{ $car['days'] === 1 ? 'giorno' : 'giorni' }}</dd></div>
+</dl>
 @include('public-cars.partials.selected-map-point', ['point' => $car['delivery_destination'] ?? null])
 @if(!empty($car['delivery_address']))
 <p class="amd-summary-label">Ritiro concordato</p><p><strong>{{ $car['delivery_address'] }}</strong></p>
@@ -27,11 +42,8 @@
 @if(empty($car['delivery_request_id']))<p>Appuntamento da confermare.</p>@endif
 @else<p>@if(isset($booking)){{ $car['location'] }} — {{ $car['city'] }}<br>{{ $car['address'] }}@else {{ $car['public_location'] ?? $car['city'] }}. @endif</p>@endif
 @if(isset($booking))<p>Servizio erogato da <strong>{{ $car['organization'] }}</strong>.</p>@endif
-<dl class="amd-quote-lines">
-    <div><dt>Ritiro</dt><dd>{{ \Carbon\CarbonImmutable::parse($filters['pickup_at'])->format('d/m/Y H:i') }}</dd></div>
-    <div><dt>Riconsegna</dt><dd>{{ \Carbon\CarbonImmutable::parse($filters['return_at'])->format('d/m/Y H:i') }}</dd></div>
-    <div><dt>Durata tariffata</dt><dd>{{ $car['days'] }} {{ $car['days'] === 1 ? 'giorno' : 'giorni' }}</dd></div>
-</dl>
+</div>
+@unless($currentTerms)
 @if($liveOptions || $selectedExtras !== [] || isset($car['driver_age']))
     <dl class="amd-quote-lines">
         <div><dt>{{ !empty($car['delivery_fee_cents']) ? 'Tariffa auto e consegna' : 'Tariffa auto' }}</dt><dd>{{ $money($car['total_cents'] - $extrasTotal - ($car['driver_age']['total_cents'] ?? 0)) }}</dd></div>
@@ -70,4 +82,5 @@
 @if(!$hasOnline || $liveOptions)
     <p class="amd-booking-payment" data-options-pickup-summary @if($hasOnline) hidden @endif>Pagamento al ritiro. Nessun addebito online.</p>
 @endif
+@endunless
 @if($car['description'])<h3>Condizioni dell’offerta</h3><p class="amd-description">{{ $car['description'] }}</p>@endif

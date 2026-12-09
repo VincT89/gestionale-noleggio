@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Rentals\{PublicBookingService, PublicVehicleSearch};
 use App\Http\Requests\{PublicBookingRequest, PublicCarSearchRequest};
 use App\Models\{PublicBooking, VehiclePricelist};
-use App\Services\AmdRent\{BookingOptions, PublicBookingNavigation};
+use App\Services\AmdRent\{BookingOptions, MileageTerms, PublicBookingNavigation};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -67,6 +67,9 @@ class PublicBookingController extends Controller
         $previousChoices = array_filter((array) $request->old('extras', []), fn ($id) => is_scalar($id) && ctype_digit((string) $id));
         $selected = $options->selected($catalog, array_map('intval', $previousChoices));
         $checkoutQuote = BookingOptions::withAgreedOptions($car, $catalog + ['selected_extras' => $selected]);
+        if (isset($car['free_mileage_offer'])) {
+            $checkoutQuote = MileageTerms::select($checkoutQuote, $request->old('mileage_formula') === 'libera' ? 'libera' : 'standard');
+        }
         $intent = ['nonce' => (string) Str::uuid(), 'source' => 'pricelist', 'pricelist' => $pricelist, 'period' => $period, 'preview' => $preview,
             'fingerprint' => PublicBookingService::fingerprint($car), 'options_fingerprint' => $options->fingerprint($catalog),
             'expires_at' => now()->addMinutes(30)->timestamp];
@@ -140,6 +143,10 @@ class PublicBookingController extends Controller
         $intent['booking_details']['privacy'] = ['version' => config('public_privacy.updated_at'),
             'url' => config('public_cars.privacy_url') ?: route('public-site.privacy'), 'accepted_at' => now()->toIso8601String()];
         $extraIds = array_map('intval', $request->validated('extras', []));
+        if ($deliveryCheckout && $request->has('mileage_formula')) {
+            throw ValidationException::withMessages(['mileage_formula' => 'La formula chilometrica è già fissata nella proposta di consegna.']);
+        }
+        $intent['mileage_formula'] = $request->validated('mileage_formula');
         if (!empty($intent['delivery_request_id']) && $extraIds !== []) {
             throw ValidationException::withMessages(['extras' => 'Gli extra fanno parte della proposta di consegna concordata. Torna alla proposta per controllarli.']);
         }

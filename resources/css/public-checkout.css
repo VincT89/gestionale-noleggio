@@ -1,0 +1,112 @@
+/** The two parts of the price stay together. The security deposit is a separate obligation. */
+.amd-booking-layout > .amd-quote, .amd-quote:has(.amd-price-ticket) {
+    padding: 21px; border: 1px solid #ccd9e5; border-radius: 15px; box-shadow: 0 8px 24px #132f4d0a;
+    color: var(--amd-ink); overflow-wrap: anywhere;
+}
+.amd-trip-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.amd-trip-head img { width: 30%; max-width: 104px; height: 66px; object-fit: contain; }
+.amd-quote .amd-trip-head h2 { font-size: 13px; font-weight: 500; margin: 0; border: 0; padding: 0; color: var(--amd-muted); scroll-margin-top: 145px; }
+.amd-trip-head h3 { font-size: 21px; line-height: 1.25; margin: 3px 0 0; letter-spacing: -.025em; }
+.amd-trip-head small, .amd-price-pay small, .amd-price-deposit small { display: block; font-size: 13px; color: var(--amd-muted); line-height: 1.42; margin-top: 3px; }
+.amd-trip-head small { font-size: 12px; }
+.amd-price-ticket, .amd-price-deposit, .amd-mileage-choices, .amd-checkout-reminder { font-variant-numeric: tabular-nums; }
+.amd-price-ticket { border: 1px solid #d5e0eb; border-radius: 12px; overflow: hidden; }
+.amd-price-ticket [hidden], .amd-checkout-reminder [hidden] { display: none; }
+.amd-price-head { background: #14385d; color: #fff; padding: 16px 18px; }
+.amd-price-head span { display: block; font-size: 16px; font-weight: 650; }
+.amd-price-head small { color: #dcecff; font-weight: 400; font-size: 13px; }
+.amd-price-head span small { margin-left: 4px; }
+.amd-price-head strong { display: block; font-size: clamp(26px, 2.6vw, 33px); line-height: 1.2; margin-top: 5px; letter-spacing: -.035em; }
+.amd-price-pay { padding: 15px 0; margin: 0 16px; }
+.amd-price-pay + .amd-price-pay { border-top: 1px solid #dbe5ed; }
+.amd-price-now { color: #105797; }
+.amd-price-pay > div, .amd-price-breakdown dl > div, .amd-price-deposit {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px;
+}
+.amd-price-pay > div { font-size: 15px; }
+.amd-price-pay strong { font-size: 19px; line-height: 1.25; letter-spacing: -.025em; }
+.amd-price-pay strong, .amd-price-breakdown dd, .amd-price-deposit strong, .amd-checkout-reminder strong { white-space: nowrap; }
+.amd-price-pay .amd-price-paid { font-size: 13px; margin-top: 9px; color: var(--amd-ink); }
+.amd-price-breakdown { border-top: 1px solid #dbe5ed; }
+.amd-price-breakdown summary { display: flex; align-items: center; justify-content: space-between; min-height: 46px; gap: 10px; padding: 11px 16px; cursor: pointer; list-style: none; font-size: 14px; color: var(--amd-action); font-weight: 650; }
+.amd-price-breakdown summary::-webkit-details-marker { display: none; }
+.amd-price-breakdown summary::after { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.amd-price-breakdown[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.amd-price-breakdown summary:focus-visible { outline-offset: -3px; }
+.amd-price-breakdown dl { margin: 0 16px; font-size: 14px; }
+.amd-price-breakdown dl > div { margin-bottom: 9px; }
+.amd-price-breakdown dd { margin: 0; font-weight: 600; }
+.amd-price-breakdown p { font-size: 13px; margin: 12px 16px 16px; line-height: 1.5; color: var(--amd-muted); }
+.amd-price-deposit { margin: 14px 0; background: #f3f6f9; border-radius: 10px; border: 1px solid #dbe5ed; padding: 13px 15px; font-size: 15px; align-items: center; }
+.amd-price-deposit strong { font-size: 17px; }
+.amd-trip-terms { display: grid; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--amd-muted); }
+.amd-trip-info { margin-top: 16px; padding-top: 8px; border-top: 1px solid #dbe5ed; }
+.amd-trip-info .amd-quote-lines > div { margin: 9px 0; }
+.amd-trip-info p { margin: 3px 0; font-size: 14px; line-height: 1.45; }
+.amd-trip-info .amd-summary-label { margin-top: 13px; font-weight: 650; font-size: 13px; }
+.amd-mileage-choices { padding: 0 0 23px; margin: 0 0 25px; border: 0; border-bottom: 1px solid #dae4ed; min-width: 0; color: var(--amd-ink); }
+.amd-mileage-choices legend { padding: 0; font-size: 22px; font-weight: 700; margin-bottom: 15px; }
+.amd-mileage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 12px; }
+.amd-mileage-grid label { display: grid; grid-template-columns: 19px 1fr auto; gap: 12px; align-items: center; padding: 16px 14px; background: white; border: 1px solid #b9cbdb; border-radius: 11px; cursor: pointer; }
+.amd-mileage-grid label:hover { border-color: var(--amd-action); }
+.amd-mileage-grid label:has(input:checked) { background: #f0f7ff; border-color: #145da7; box-shadow: 0 0 0 1px #145da7 inset; }
+.amd-mileage-grid input { width: 18px; height: 18px; margin: 0; accent-color: var(--amd-action); }
+.amd-mileage-grid strong { font-size: 15px; text-align: right; color: var(--amd-action); }
+.amd-mileage-grid small { display: block; margin-top: 4px; color: var(--amd-muted); font-weight: 400; font-size: 13px; }
+.amd-mileage-choices p { font-size: 14px; line-height: 1.55; margin: 13px 0 0; }
+.amd-checkout-reminder { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 22px 0 17px; padding-top: 18px; border-top: 1px solid #dbe5ed; font-size: 15px; }
+.amd-checkout-reminder a { margin-right: auto; font-size: 14px; }
+.amd-checkout-reminder strong { margin-left: 4px; }
+.amd-mobile-price { display: none; }
+@media (min-width: 1100px) {
+    .amd-detail.amd-booking-layout { grid-template-columns: minmax(0, 1fr) 390px; }
+}
+@media (max-width: 900px) {
+    /** Keep the live price in sight only while selecting options, clear of the driver form and the keyboard. */
+    .amd-mobile-price:not([hidden]) {
+        position: sticky; top: 62px; z-index: 4; display: flex; align-items: center; gap: 12px;
+        margin: 0 0 19px; padding: 10px 15px; border-radius: 10px; background: #14385d;
+        color: #e3efff; text-decoration: none; font-size: 13px; line-height: 1.35;
+        font-variant-numeric: tabular-nums; box-shadow: 0 4px 12px #132f4d24;
+    }
+    .amd-mobile-price span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .amd-mobile-price strong { display: block; font-size: 17px; color: #fff; }
+    .amd-mobile-price::after { content: ''; width: 8px; height: 8px; flex: none; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(-45deg); }
+    .amd-checkout-choices input { scroll-margin-block-start: 90px; }
+    .amd-quote:has(.amd-price-ticket) { padding: 18px; }
+    .amd-price-head { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 6px; padding: 13px 15px; }
+    .amd-price-head strong { margin: 0; }
+    .amd-price-head > small { width: 100%; }
+    .amd-price-payments { display: flex; }
+    .amd-price-pay { flex: 1 1 0; min-width: 0; padding: 14px; margin: 0; }
+    .amd-price-pay > div { flex-direction: column; font-size: 14px; }
+    .amd-price-pay strong { font-size: 21px; white-space: normal; }
+    .amd-price-pay + .amd-price-pay { border-left: 1px solid #dbe5ed; border-top: 0; }
+    .amd-price-now { background: #f0f7ff; }
+    .amd-trip-head { margin-bottom: 14px; }
+    .amd-trip-info .amd-quote-lines { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+    .amd-trip-info .amd-quote-lines > div { display: grid; gap: 2px; margin: 4px 0; }
+    .amd-trip-info .amd-quote-lines dd { text-align: left; }
+    .amd-checkout-reminder { display: grid; }
+    .amd-checkout-reminder span { display: flex; justify-content: space-between; }
+}
+@media (max-width: 420px) {
+    .amd-quote:has(.amd-price-ticket) { padding: 13px; }
+    .amd-price-pay { padding: 12px 10px; }
+    .amd-price-pay small, .amd-mileage-grid small { font-size: 12px; }
+    .amd-price-head span small { display: block; margin-left: 0; }
+    .amd-mileage-grid label { padding: 13px 10px; gap: 8px; }
+    .amd-mileage-grid strong { font-size: 14px; }
+}
+@media (max-width: 359px) {
+    .amd-mobile-price:not([hidden]) { gap: 8px; padding: 10px; font-size: 12px; }
+    .amd-mobile-price strong { font-size: 15px; }
+    .amd-price-payments { display: block; }
+    .amd-price-pay > div { flex-direction: row; }
+    .amd-price-pay + .amd-price-pay { border-left: 0; border-top: 1px solid #dbe5ed; }
+    .amd-mileage-grid label { grid-template-columns: 19px minmax(0, 1fr); }
+    .amd-mileage-grid strong { grid-column: 2; text-align: left; }
+}
+@media (max-height: 440px) {
+    .amd-mobile-price:not([hidden]) { position: static; }
+}

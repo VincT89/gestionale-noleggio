@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{AmdRentEnquiry, PublicBooking, PublicDeliveryLocation, RentalCharge, VehiclePricelist};
+use App\Models\{AmdRentEnquiry, AmdRentOption, PublicBooking, PublicDeliveryLocation, RentalCharge, VehiclePricelist};
 use App\Domain\Rentals\PublicVehicleSearch;
 use App\Services\AmdRent\{BookingPayments, DeliveryQuotes};
 use Illuminate\Database\Schema\Blueprint;
@@ -86,6 +86,32 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->assertCount(0, app(PublicVehicleSearch::class)->search(VehiclePricelist::forPublicRental(), $this->period()));
         $this->get($booking->confirmationUrl())->assertOk()->assertSee('In attesa', false);
         Http::assertSent(fn ($request) => $request['line_items'][0]['price_data']['unit_amount'] === 3000 && $request->hasHeader('Idempotency-Key', 'amd-rent-checkout-'.$booking->reference));
+    }
+
+    public function test_stripe_endive_receives_only_card_and_the_service_fee_including_extras(): void
+    {
+        $this->offer();
+        $extra = AmdRentOption::create(['organization_id' => 1, 'kind' => 'service', 'name' => 'Seggiolino',
+            'price_unit' => 'rental', 'price_cents' => 500, 'published' => true, 'is_available' => true]);
+        $form = $this->form(filters: ['return_at' => '2026-09-11T10:00']);
+        $this->post(route('public-cars.booking.store', 1), $form + ['extras' => [$extra->id], 'displayed_total_cents' => 10500])
+            ->assertStatus(303)->assertSessionHasNoErrors();
+        $booking = PublicBooking::sole();
+        $this->assertSame(1050, $booking->online_due_cents);
+        $this->assertArrayNotHasKey('payment_method_types', $booking->checkout_payload);
+        $this->assertSame(['card'], $booking->checkout_payload['allowed_payment_method_types']);
+
+        /** Controlla il corpo realmente codificato per Stripe, anche quando il simulatore accetta qualunque parametro. */
+        Http::assertSent(function ($request) use ($booking) {
+            parse_str($request->body(), $form);
+
+            return $request->method() === 'POST' && $request->url() === 'https://api.stripe.com/v1/checkout/sessions'
+                && $request->hasHeader('Stripe-Version', '2026-10-28.endive')
+                && $request->hasHeader('Idempotency-Key', 'amd-rent-checkout-'.$booking->reference)
+                && !array_key_exists('payment_method_types', $form)
+                && ($form['allowed_payment_method_types'] ?? null) === ['card']
+                && $form['line_items'][0]['price_data']['unit_amount'] === '1050';
+        });
     }
 
     public function test_deposit_rounding_and_old_payment_terms_are_independent_of_current_commission(): void

@@ -20,7 +20,7 @@ class BookingPayments
             $locked = PublicBooking::lockForUpdate()->findOrFail($booking->id);
             if (!$locked->checkout_payload) {
                 $locked->update(['checkout_payload' => [
-                    'mode' => 'payment', 'payment_method_types' => ['card'], 'locale' => 'it',
+                    'mode' => 'payment', 'allowed_payment_method_types' => ['card'], 'locale' => 'it',
                     'client_reference_id' => $locked->reference, 'customer_email' => $locked->email,
                     'success_url' => $locked->confirmationUrl(), 'cancel_url' => $locked->confirmationUrl(),
                     'expires_at' => $locked->payment_expires_at->timestamp,

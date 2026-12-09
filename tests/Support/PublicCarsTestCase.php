@@ -62,6 +62,7 @@ abstract class PublicCarsTestCase extends TestCase
             $t->integer('extra_km_cents')->default(30); $t->integer('deposit_cents')->default(50000);
             $t->string('rounding')->default('none'); $t->timestamp('published_at')->nullable(); $t->timestamps();
         });
+        (require database_path('migrations/2026_12_09_120000_add_free_mileage_supplement_to_vehicle_pricelists.php'))->up();
         Schema::create('vehicle_pricelist_seasons', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('vehicle_pricelist_id'); $t->string('name');
             $t->string('start_mmdd'); $t->string('end_mmdd'); $t->integer('season_pct');
@@ -145,8 +146,8 @@ abstract class PublicCarsTestCase extends TestCase
             'plate' => 'TESTPLATE'.$id, 'vin' => 'PRIVATE-VIN-'.$id, 'make' => 'MarcaTest', 'model' => 'ModelloTest '.$id,
             'seats' => 5, 'fuel_type' => 'petrol', 'transmission' => 'manual', 'segment' => 'B', 'year' => 2024,
         ], $vehicle));
-        if (isset($price['driver_age_supplements']) && is_array($price['driver_age_supplements'])) {
-            $price['driver_age_supplements'] = json_encode($price['driver_age_supplements'], JSON_THROW_ON_ERROR);
+        foreach (['driver_age_supplements', 'free_mileage_supplement'] as $setting) {
+            if (is_array($price[$setting] ?? null)) $price[$setting] = json_encode($price[$setting], JSON_THROW_ON_ERROR);
         }
         DB::table('vehicle_pricelists')->insert(array_replace(['id' => $id, 'vehicle_id' => $id, 'renter_org_id' => $organization], $price));
         $result = PublicRentalOffer::create(array_replace([

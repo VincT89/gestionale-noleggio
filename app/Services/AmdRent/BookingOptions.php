@@ -67,7 +67,7 @@ class BookingOptions
     public function apply(array $car, array $intent): array
     {
         $ids = $intent['extras'] ?? [];
-        if (!isset($intent['options_fingerprint']) && $ids === []) {
+        if (!isset($intent['options_fingerprint']) && $ids === [] && !isset($intent['mileage_formula']) && !isset($car['free_mileage_offer'])) {
             return $car;
         }
 
@@ -82,12 +82,13 @@ class BookingOptions
         }
 
         $car = self::withAgreedOptions($car, $catalog + ['selected_extras' => $extras]);
+        $car = MileageTerms::select($car, $intent['mileage_formula'] ?? null);
         if ($car['total_cents'] > self::MAX_MONEY_CENTS) {
             throw ValidationException::withMessages(['extras' => 'Il totale supera l’importo massimo gestibile. Contatta AMD Rent.']);
         }
         $displayedTotal = $intent['displayed_total_cents'] ?? null;
-        if (($ids !== [] || $displayedTotal !== null) && $displayedTotal !== $car['total_cents']) {
-            throw ValidationException::withMessages(['extras' => 'Controlla il totale aggiornato con gli extra selezionati e conferma di nuovo.']);
+        if (($ids !== [] || isset($car['mileage_selection']) || $displayedTotal !== null) && $displayedTotal !== $car['total_cents']) {
+            throw ValidationException::withMessages(['extras' => 'Controlla il totale aggiornato con le opzioni selezionate e conferma di nuovo.']);
         }
 
         return $car;

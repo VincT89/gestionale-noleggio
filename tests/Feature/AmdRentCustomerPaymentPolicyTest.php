@@ -36,6 +36,23 @@ class AmdRentCustomerPaymentPolicyTest extends PublicBookingTestCase
         $this->assertSame(1001, BookingPaymentPolicy::serviceFeeCents(BookingPaymentPolicy::current(['total_cents' => 10005])));
     }
 
+    public function test_retry_of_an_older_checkout_preserves_the_original_payload_and_key(): void
+    {
+        $booking = $this->booking();
+        $payload = ['mode' => 'payment', 'payment_method_types' => ['card'], 'client_reference_id' => $booking->reference,
+            'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'eur', 'unit_amount' => $booking->online_due_cents,
+                'product_data' => ['name' => 'Servizio di prenotazione']]]], 'success_url' => $booking->confirmationUrl()];
+        $booking->update(['checkout_payload' => $payload]);
+
+        app(BookingPayments::class)->checkout($booking);
+
+        $this->assertSame($payload, $booking->fresh()->checkout_payload);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->hasHeader('Stripe-Version', '2026-08-26.dahlia')
+            && $request->hasHeader('Idempotency-Key', 'amd-rent-checkout-'.$booking->reference)
+            && $request->data() === $payload);
+    }
+
     public function test_new_quotes_keep_the_ten_percent_fee_when_checkout_is_temporarily_disabled(): void
     {
         config(['amd_rent.payment_mode' => 'pickup']);
