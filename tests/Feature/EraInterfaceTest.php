@@ -19,7 +19,8 @@ class EraInterfaceTest extends PublicBookingTestCase
             $this->actingAs($user);
             $modern = $user->hasRole('admin');
             $html = $this->view('dashboard');
-            $html->assertSee('data-era-interface="'.($modern ? 'modern' : 'classic').'"', false);
+            $html->assertSee('data-era-interface="'.($modern ? 'modern' : 'classic').'"', false)
+                ->assertDontSee('amd-rent-favicon-');
             if ($modern) {
                 $html->assertSee('Pratiche e richieste')->assertDontSee('era-classic/app-6If3uo48.css');
             } else {
@@ -30,7 +31,53 @@ class EraInterfaceTest extends PublicBookingTestCase
         }
     }
 
-    public function test_new_management_routes_remain_admin_only_except_owned_delivery_settings(): void
+    public function test_renter_switch_is_reversible_and_never_promotes_other_roles(): void
+    {
+        $admin = $this->publisher();
+        $renter = $this->publisher(2, 'renter');
+        $viewer = $this->publisher(3, 'viewer');
+
+        $this->actingAs($renter);
+        $this->view('dashboard')->assertSee('data-era-interface="classic"', false);
+        config(['era.modern_for_renters' => true]);
+        $this->view('dashboard')->assertSee('data-era-interface="modern"', false)
+            ->assertSee('Prenotazioni e pagamenti')->assertSee('Pratiche e richieste')
+            ->assertDontSee('Segmenti della flotta')->assertDontSee('Impostazioni AMD Rent')
+            ->assertDontSee('era-classic/app-6If3uo48.css');
+        $this->get(route('public-deliveries.index'))->assertOk()->assertSee('Gestione AMD Rent')
+            ->assertDontSee('Protezione ed extra')->assertDontSee('Impostazioni AMD Rent');
+        $this->get(route('public-cars.index'))->assertOk()->assertDontSee('data-era-interface=', false);
+
+        $this->flushSession();
+        $this->actingAs($admin)->get(route('amd-rent.settings'))->assertOk()->assertSee('Impostazioni AMD Rent');
+        $this->flushSession();
+        $this->actingAs($viewer)->get(route('amd-rent.index'))->assertForbidden();
+        $this->view('dashboard')->assertSee('data-era-interface="classic"', false);
+        $this->flushSession();
+        $this->actingAs($renter)->get(route('amd-rent.index'))->assertOk();
+        config(['era.modern_for_renters' => false]);
+        $this->get(route('amd-rent.index'))->assertForbidden();
+        $this->view('dashboard')->assertSee('data-era-interface="classic"', false)->assertDontSee('Pratiche e richieste');
+        $this->flushSession();
+        $this->actingAs($admin)->get(route('amd-rent.settings'))->assertOk()->assertSee('data-era-interface="modern"', false);
+    }
+
+    public function test_modern_renter_cannot_enter_administrative_routes_even_with_a_broad_permission(): void
+    {
+        config(['era.modern_for_renters' => true]);
+        $renter = $this->publisher(2, 'renter');
+        DB::table('permissions')->insert(['id' => 70, 'name' => 'manage.renters']);
+        DB::table('role_has_permissions')->insert(['role_id' => 2, 'permission_id' => 70]);
+        $this->actingAs($renter);
+
+        foreach (['amd-rent.settings', 'amd-rent.options.index', 'fleet-products.index', 'public-cars.preview.index'] as $name) {
+            $this->get(route($name))->assertForbidden();
+        }
+        $this->post(route('fleet-products.store'), ['name' => 'Non consentito'])->assertForbidden();
+        $this->put(route('amd-rent.settings.save'), ['commission_percent' => 0])->assertForbidden();
+    }
+
+    public function test_classic_management_routes_remain_admin_only_except_owned_delivery_settings(): void
     {
         $renter = $this->publisher(2, 'renter');
         DB::table('permissions')->insert(['id' => 70, 'name' => 'manage.renters']);

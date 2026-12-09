@@ -4,6 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', 'Cerca auto') | AMD Rent</title>
+    @unless(request()->routeIs('public-cars.preview.*'))
+        @foreach([16, 32, 96] as $iconSize)
+            <link rel="icon" type="image/png" sizes="{{ $iconSize }}x{{ $iconSize }}" href="{{ asset('images/amd-rent-favicon-v1-'.$iconSize.'.png') }}">
+        @endforeach
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/amd-rent-favicon-v1-180.png') }}">
+    @endunless
     <meta name="description" content="@yield('description', 'Cerca un’auto a noleggio con AMD Rent. Scegli luogo e date, confronta le auto disponibili e richiedi la tua auto. Scopri anche il noleggio a lungo termine.')">
     <meta name="robots" content="noindex, follow">
     @vite(['resources/css/public-cars.css', 'resources/css/public-interface.css', 'resources/js/public-cars.js'])

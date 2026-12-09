@@ -81,14 +81,15 @@ La pagina “Lungo termine” raccoglie recapiti, privato/azienda, auto desidera
 
 ## Area di lavoro e permessi
 
-Nel menu AMD Rent sono disponibili panoramica, prenotazioni e pagamenti, richieste/pratiche, luoghi serviti e impostazioni riservate all’admin. La navigazione interna distingue consegne personalizzate e lungo termine.
+Nel menu AMD Rent sono disponibili panoramica, prenotazioni e pagamenti, richieste/pratiche, luoghi serviti e impostazioni riservate all’admin. La navigazione interna distingue consegne personalizzate e lungo termine. Per i noleggiatori la tabella descrive il [nuovo ERA attivato con `ERA_MODERN_FOR_RENTERS=true`](era-interfacce-ruoli.md). Con la versione classica restano disponibili i propri luoghi di consegna secondo i permessi.
 
 | Operazione | Admin | Noleggiatore attivo |
 | --- | --- | --- |
 | Consultare prenotazioni e richieste | Tutte | Solo della propria organizzazione |
 | Gestire preventivi e documenti | Tutti | Solo delle pratiche assegnate, con permesso `rentals.create` |
 | Assegnare una pratica | Sì | No |
-| Impostare commissioni e configurazione consegne | Sì | No |
+| Impostare commissioni e classificazione dei luoghi condivisi | Sì | No |
+| Gestire luoghi serviti e consegne | Tutti | Solo della propria organizzazione con `vehicle_pricing.update` |
 | Consultare commissioni lungo termine | AMD Rent e noleggiatore | Solo la propria quota |
 | Risolvere pagamenti da verificare | Sì | No |
 

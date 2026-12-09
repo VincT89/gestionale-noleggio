@@ -4,7 +4,10 @@
         $v = fn ($key, $default = '') => is_scalar(old($key, $default)) ? (string) old($key, $default) : '';
         $bariGroups = \App\Domain\Rentals\PublicPickupDirectory::BARI_GROUPS;
     @endphp
-    <div class="max-w-5xl mx-auto space-y-6 amr era-delivery-settings">@if(auth()->user()->hasRole('admin'))<x-amd-rent-nav />@endif
+    <div class="max-w-5xl mx-auto space-y-6 amr era-delivery-settings">
+        @if(\App\Support\EraInterface::modern(auth()->user()) && auth()->user()->can('rentals.viewAny'))
+            <x-amd-rent-nav />
+        @endif
         @if(session('status'))<div class="rounded border border-green-300 bg-green-50 text-green-900 p-4" role="status">{{ session('status') }}</div>@endif
         @if($errors->any())<div role="alert" class="rounded border border-red-400 bg-red-50 text-red-900 p-4"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         <section class="app-surface rounded border p-4 sm:p-6" aria-labelledby="bari-coverage-heading">

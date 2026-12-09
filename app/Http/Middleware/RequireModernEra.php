@@ -11,7 +11,14 @@ final class RequireModernEra
 {
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless(EraInterface::modern($request->user()), 403);
+        $user = $request->user();
+        abort_unless(EraInterface::modern($user), 403);
+
+        /** L'interfaccia nuova apre solo le sezioni con dati filtrati per noleggiatore. Segmenti e anteprima restano amministrativi. */
+        if (!$user->hasRole('admin')) {
+            abort_unless($request->routeIs('amd-rent.index', 'public-bookings.index', 'amd-rent.enquiries.*')
+                && $user->can('rentals.viewAny'), 403);
+        }
 
         return $next($request);
     }

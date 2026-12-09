@@ -5,6 +5,7 @@ namespace App\Livewire\Vehicles;
 use App\Domain\Pricing\VehiclePricingService;
 use App\Models\Vehicle;
 use App\Models\VehiclePricelist;
+use App\Services\AmdRent\CustomerDeposit;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -616,6 +617,8 @@ class Pricing extends Component
 
         return view('livewire.vehicles.pricing', [
             'history' => $history,
+            'extraKmHelp' => 'Il cliente paga ogni km extra in sede al rientro. Su AMD Rent il limite di 2.600 km mensili vale sia con 100 km al giorno sia con la formula libera senza limite giornaliero.',
+            'depositHelp' => 'La cauzione si versa in sede ed è separata dal costo del noleggio e dal servizio di prenotazione online di AMD Rent ('.CustomerDeposit::label(CustomerDeposit::BPS).' aggiuntivo).',
         ]);
     }
 }

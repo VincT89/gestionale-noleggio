@@ -10,7 +10,12 @@ final class EraInterface
 {
     public static function modern(?User $user): bool
     {
-        return $user !== null && $user->hasRole('admin');
+        if (!$user) return false;
+        if ($user->hasRole('admin')) return true;
+
+        return config('era.modern_for_renters') === true
+            && $user->is_active && $user->hasRole('renter')
+            && $user->organization?->isRenter() && $user->organization->is_active;
     }
 
     public static function classic(): bool

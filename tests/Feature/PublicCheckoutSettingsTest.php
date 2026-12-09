@@ -244,8 +244,15 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         $this->assertSame(100, $draft->km_included_per_day);
     }
 
-    public function test_renter_keeps_the_existing_age_rules_when_saving_a_classic_pricelist(): void
+    public static function renterInterfaces(): array
     {
+        return ['classic' => [false], 'modern' => [true]];
+    }
+
+    #[DataProvider('renterInterfaces')]
+    public function test_renter_sees_current_pricing_terms_and_keeps_existing_age_rules(bool $modern): void
+    {
+        config(['era.modern_for_renters' => $modern]);
         $legacyRules = ['18_21' => ['amount_cents' => 1000, 'unit' => 'day'], 'over_21' => ['amount_cents' => 500, 'unit' => 'rental']];
         $this->offer(1, 2, price: ['driver_age_supplements' => $legacyRules]);
         DB::table('vehicle_assignments')->insert(['vehicle_id' => 1, 'renter_org_id' => 2, 'start_at' => '2026-01-01']);
@@ -255,6 +262,10 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         }
         $this->actingAs($this->publisher(2, 'renter'));
         Livewire::test(Pricing::class, ['vehicle' => Vehicle::first()])->call('duplicateActiveToDraft')
+            ->call('setTab', 'settings')
+            ->assertSee('2.600 km mensili')->assertSee('formula libera senza limite giornaliero')
+            ->assertSee('La cauzione si versa in sede')->assertSee('servizio di prenotazione online di AMD Rent (10% aggiuntivo)')
+            ->assertDontSee('chilometri illimitati')->assertDontSee('acconto online')
             ->assertDontSee('Supplementi per età del conducente')->set('driver_age_rules.18_21.enabled', true)
             ->set('driver_age_rules.18_21.amount', 0)->call('saveDraft')->assertHasNoErrors();
         $this->assertSame($legacyRules, VehiclePricelist::where('status', 'draft')->sole()->driver_age_supplements);

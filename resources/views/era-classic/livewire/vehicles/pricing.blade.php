@@ -188,6 +188,7 @@
 
                 <div>
                     <label class="block text-sm font-medium">Costo km extra (€)</label>
+                    <p class="text-sm text-gray-600 dark:text-gray-300">{{ $extraKmHelp }}</p>
                     <input type="number" step="0.01" min="0" wire:model.lazy="extra_km_eur" @disabled(!$this->canEdit)
                            class="mt-1 w-full rounded border-gray-300 dark:bg-gray-900 dark:border-gray-700" placeholder="es. 0.20">
                     @error('extra_km_eur')<p class="text-sm text-red-600 mt-1">{{ $message }}</p>@enderror
@@ -195,6 +196,7 @@
 
                 <div>
                     <label class="block text-sm font-medium">Cauzione (€)</label>
+                    <p class="text-sm text-gray-600 dark:text-gray-300">{{ $depositHelp }}</p>
                     <input type="number" step="1" min="0" wire:model.lazy="deposit_eur" @disabled(!$this->canEdit)
                            class="mt-1 w-full rounded border-gray-300 dark:bg-gray-900 dark:border-gray-700" placeholder="facoltativo">
                     @error('deposit_eur')<p class="text-sm text-red-600 mt-1">{{ $message }}</p>@enderror

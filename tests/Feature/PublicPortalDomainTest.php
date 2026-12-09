@@ -38,6 +38,7 @@ class PublicPortalDomainTest extends PublicBookingTestCase
         $this->assertSame(self::PUBLIC_URL, rtrim(route('public-cars.index'), '/'));
         $this->get(self::PUBLIC_URL.'/')->assertOk()->assertViewIs('public-cars.index')
             ->assertSee('AMD Rent')->assertSee('amd-rent-logo-v2.png')
+            ->assertSee(self::PUBLIC_URL.'/images/amd-rent-favicon-v1-32.png', false)
             ->assertDontSee('href="'.self::MANAGEMENT_URL.'/login"', false)
             ->assertDontSee('AMD Mobility')->assertDontSee('amdmobility.it')
             ->assertDontSee('Diventa Segnalatore')->assertDontSee('08952480724');
@@ -103,10 +104,11 @@ class PublicPortalDomainTest extends PublicBookingTestCase
     public function test_management_host_retains_login_preview_and_its_existing_access_controls(): void
     {
         $this->get(self::MANAGEMENT_URL.'/')->assertOk()->assertViewIs('auth.login');
-        $this->get(self::MANAGEMENT_URL.'/login')->assertOk()->assertViewIs('auth.login');
+        $this->get(self::MANAGEMENT_URL.'/login')->assertOk()->assertViewIs('auth.login')->assertDontSee('amd-rent-favicon-');
         $this->get(self::MANAGEMENT_URL.'/dashboard')->assertRedirect();
         $this->actingAs($this->publisher());
-        $this->get(self::MANAGEMENT_URL.'/catalogo-pubblico/anteprima')->assertOk()->assertSee('AMD Rent');
+        $this->get(self::MANAGEMENT_URL.'/catalogo-pubblico/anteprima')->assertOk()->assertSee('AMD Rent')
+            ->assertDontSee('amd-rent-favicon-');
         $this->get(self::MANAGEMENT_URL.'/cerca-auto')->assertNotFound();
         $this->get(self::MANAGEMENT_URL.'/come-funziona')->assertNotFound();
     }

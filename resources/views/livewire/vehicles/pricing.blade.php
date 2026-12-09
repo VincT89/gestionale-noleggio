@@ -199,11 +199,7 @@
 
                 <div>
                     <label class="block text-sm font-medium">Costo km extra (€)</label>
-                    @if(auth()->user()->hasRole('admin'))
-                        <p class="text-sm app-muted">Prezzo per ogni chilometro oltre i limiti inclusi, sia con 100 km al giorno sia con la formula libera. Entrambe prevedono un massimo di 2.600 km mensili. Si paga in sede al rientro.</p>
-                    @else
-                        <p class="text-sm app-muted">Prezzo per ogni chilometro oltre il totale incluso. Si paga in sede al rientro. Non si applica ai chilometri illimitati.</p>
-                    @endif
+                    <p class="text-sm app-muted">{{ $extraKmHelp }}</p>
                     <input type="number" step="0.01" min="0" wire:model.lazy="extra_km_eur" @disabled(!$this->canEdit)
                            class="mt-1 w-full rounded border-gray-300 dark:bg-gray-900 dark:border-gray-700" placeholder="es. 0.20">
                     @error('extra_km_eur')<p class="text-sm text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>@enderror
@@ -211,7 +207,7 @@
 
                 <div>
                     <label class="block text-sm font-medium">Cauzione (€)</label>
-                    <p class="text-sm app-muted">Paga in sede. Garanzia separata dal prezzo del noleggio e @if(auth()->user()->hasRole('admin'))dal servizio di prenotazione online.@else dall’acconto online.@endif</p>
+                    <p class="text-sm app-muted">{{ $depositHelp }}</p>
                     <input type="number" step="0.01" min="0" wire:model.lazy="deposit_eur" @disabled(!$this->canEdit)
                            class="mt-1 w-full rounded border-gray-300 dark:bg-gray-900 dark:border-gray-700" placeholder="facoltativo">
                     @error('deposit_eur')<p class="text-sm text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>@enderror

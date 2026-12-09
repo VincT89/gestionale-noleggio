@@ -19,7 +19,7 @@ Gli account pubblici sono nella tabella `public_customers`, con guard e recupero
 
 Le pagine dell’account richiedono autenticazione e verifica email prima di mostrare prenotazioni o documenti. I download controllano sia il proprietario della pratica sia la visibilità del documento; i file rimangono nel disco privato `amd_rent_private`. I collegamenti firmati alle conferme già emesse continuano a funzionare.
 
-Admin e noleggiatore assegnato possono usare “Condividi con il cliente” o “Nascondi al cliente” nella pratica. I documenti già presenti e i nuovi caricamenti dal gestionale sono riservati per impostazione predefinita, salvo selezione esplicita. I documenti caricati dal cliente sono visibili al cliente stesso e a chi gestisce la pratica. Commissioni interne e storico operativo non vengono mostrati nell’area pubblica.
+Gli Admin possono usare “Condividi con il cliente” o “Nascondi al cliente” nella pratica. Il noleggiatore assegnato può farlo con il [nuovo ERA attivo](era-interfacce-ruoli.md) e i permessi di lettura e gestione delle pratiche. I documenti già presenti e i nuovi caricamenti dal gestionale sono riservati per impostazione predefinita, salvo selezione esplicita. I documenti caricati dal cliente sono visibili al cliente stesso e a chi gestisce la pratica. Commissioni interne e storico operativo non vengono mostrati nell’area pubblica.
 
 Il saldo indicato è quello previsto al ritiro secondo la prenotazione. Non è un estratto conto degli incassi registrati successivamente nel contratto. Le cancellazioni e i rimborsi continuano a essere gestiti con l’assistenza, secondo le condizioni applicabili alla prenotazione.
 

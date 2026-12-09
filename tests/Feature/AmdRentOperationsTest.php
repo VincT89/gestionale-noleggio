@@ -275,7 +275,7 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->assertFalse(Gate::forUser($admin)->allows('cancel', $booking->rental));
         $this->assertTrue(Gate::forUser($admin)->allows('view', $booking->rental));
     }
-    public function test_classic_renter_keeps_payment_protection_and_receives_an_accessible_next_step(): void
+    public function test_renter_keeps_payment_protection_and_receives_an_accessible_next_step_in_both_interfaces(): void
     {
         $this->offer(1, 2);
         DB::table('vehicle_assignments')->insert(['vehicle_id' => 1, 'renter_org_id' => 2,
@@ -297,6 +297,16 @@ class AmdRentOperationsTest extends PublicBookingTestCase
                 ->assertJsonPath('message', fn ($message) => str_contains($message,
                     $user->hasRole('admin') ? 'sezione AMD Rent' : 'Contatta l’amministratore'));
         }
+        config(['era.modern_for_renters' => true]);
+        $this->get(route('public-bookings.index'))->assertOk()->assertSee($booking->reference);
+        $this->put(route('amd-rent.bookings.review', $booking), [])->assertForbidden();
+        $this->postJson(route('rentals.cancel', $booking->rental))->assertStatus(409)
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'Contatta l’amministratore'));
+        $this->flushSession();
+        $this->actingAs($this->publisher(3, 'renter'))->get(route('public-bookings.index', ['q' => $booking->last_name]))
+            ->assertOk()->assertDontSee($booking->reference)->assertDontSee($booking->email);
+        $this->flushSession();
+        $this->actingAs($renter);
         $this->assertSame('reserved', $booking->rental->fresh()->status);
         $this->assertSame('pending', $booking->fresh()->payment_status);
         $this->assertDatabaseCount('rental_charges', 0);
@@ -451,6 +461,33 @@ class AmdRentOperationsTest extends PublicBookingTestCase
         $this->put(route('amd-rent.enquiries.update', $mine), ['revision' => 1, 'status' => 'working', 'organization_id' => 3])->assertForbidden();
         $this->put(route('amd-rent.enquiries.commissions', $mine), [])->assertForbidden();
     }
+    public function test_modern_renter_can_manage_only_assigned_cases_and_cannot_reassign_or_set_commissions(): void
+    {
+        config(['era.modern_for_renters' => true]);
+        $mine = $this->enquiry(2, ['platform_commission_cents' => 876543]);
+        $other = $this->enquiry(3);
+        $unassigned = $this->enquiry(3, ['organization_id' => null]);
+        $this->actingAs($this->publisher(2, 'renter'));
+        foreach (['amd-rent.index', 'amd-rent.enquiries.index'] as $name) {
+            $this->get(route($name))->assertOk()->assertSee($mine->reference)
+                ->assertDontSee($other->reference)->assertDontSee($unassigned->reference);
+        }
+        $this->get(route('amd-rent.enquiries.show', $mine))->assertOk()
+            ->assertDontSee('8.765,43')->assertDontSee('Noleggiatore assegnato')->assertDontSee('Aggiorna commissioni');
+        $update = ['revision' => 1, 'status' => 'working'];
+        foreach ([$other, $unassigned] as $case) {
+            $this->get(route('amd-rent.enquiries.show', $case))->assertNotFound();
+            $this->put(route('amd-rent.enquiries.update', $case), $update)->assertNotFound();
+            $this->assertSame('new', $case->fresh()->status);
+        }
+        $this->put(route('amd-rent.enquiries.commissions', $mine), ['revision' => 1])->assertForbidden();
+        $this->put(route('amd-rent.enquiries.update', $mine), $update + ['organization_id' => 3, 'platform_commission' => 1])
+            ->assertSessionHasErrors(['organization_id', 'platform_commission']);
+        $this->put(route('amd-rent.enquiries.update', $mine), $update)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('working', $mine->fresh()->status);
+        $this->assertSame(2, $mine->fresh()->organization_id);
+    }
+
     public function test_only_admin_can_read_practice_commissions_and_manage_private_documents(): void
     {
         Storage::fake('amd_rent_private');
