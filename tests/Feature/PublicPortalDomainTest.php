@@ -37,12 +37,16 @@ class PublicPortalDomainTest extends PublicBookingTestCase
     {
         $this->assertSame(self::PUBLIC_URL, rtrim(route('public-cars.index'), '/'));
         $this->get(self::PUBLIC_URL.'/')->assertOk()->assertViewIs('public-cars.index')
+            ->assertSee('Posso scegliere la formula chilometrica?')->assertSee('anche per un solo giorno')
+            ->assertSee('al giorno oppure fisso per l’intero noleggio')->assertSee('2.600 km mensili')
             ->assertSee('AMD Rent')->assertSee('amd-rent-logo-v2.png')
             ->assertSee(self::PUBLIC_URL.'/images/amd-rent-favicon-v1-32.png', false)
             ->assertDontSee('href="'.self::MANAGEMENT_URL.'/login"', false)
             ->assertDontSee('AMD Mobility')->assertDontSee('amdmobility.it')
             ->assertDontSee('Diventa Segnalatore')->assertDontSee('08952480724');
-        $this->get(route('public-site.how-it-works'))->assertOk()->assertSee('Prenotare con AMD Rent');
+        $this->get(route('public-site.how-it-works'))->assertOk()->assertSee('Prenotare con AMD Rent')
+            ->assertSee('già selezionata la Standard da 100 km al giorno')->assertSee('senza limite giornaliero')
+            ->assertSee('al giorno oppure fisso per l’intero noleggio')->assertSee('2.600 km mensili');
         $this->get(route('public-site.support'))->assertOk()->assertSee('recapiti dell’assistenza AMD Rent non sono ancora disponibili');
     }
 

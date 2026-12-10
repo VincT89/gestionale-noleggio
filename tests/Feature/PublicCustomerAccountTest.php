@@ -210,7 +210,8 @@ class PublicCustomerAccountTest extends PublicBookingTestCase
         $this->get(route('public-account.booking', $booking->reference))->assertNotFound();
         $this->get(route('public-account.booking.pdf', $booking->reference))->assertNotFound();
         $this->signIn($owner);
-        $this->get(route('public-account.bookings'))->assertOk()->assertSee($booking->reference)->assertSee('30,00')->assertSee('300,00');
+        $this->get(route('public-account.bookings'))->assertOk()->assertSee($booking->reference)
+            ->assertSee('Da pagare al noleggiatore')->assertSee('30,00')->assertSee('300,00');
         $this->get(route('public-account.booking', $booking->reference))->assertOk()->assertSee($booking->reference);
         $this->get(route('public-account.booking.pdf', $booking->reference))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertSame($owner->id, $booking->fresh()->public_customer_id);

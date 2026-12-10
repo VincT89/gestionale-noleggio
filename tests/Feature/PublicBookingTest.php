@@ -183,6 +183,12 @@ class PublicBookingTest extends PublicBookingTestCase
         $inline = $this->get($booking->pdfUrl())->assertOk();
         $this->assertStringStartsWith('inline;', $inline->headers->get('Content-Disposition'));
         $this->get($booking->pdfUrl().'&download=1')->assertForbidden();
+        foreach (['pending', 'failed', 'expired', 'review', 'refunded'] as $status) {
+            $booking->update(['payment_status' => $status]);
+            $this->get($booking->confirmationUrl())->assertOk()->assertSee('Scarica riepilogo PDF')
+                ->assertSee('Stampa riepilogo')->assertDontSee('Scarica conferma PDF')->assertDontSee('Stampa conferma');
+        }
+        $booking->update(['payment_status' => 'paid', 'online_paid_cents' => $booking->online_due_cents]);
         $this->get($booking->confirmationUrl())->assertOk()->assertSee('Scarica conferma PDF')->assertSee('Stampa conferma');
         $this->actingAs($this->publisher());
         $this->get(route('public-bookings.index'))->assertOk()->assertSee('Scarica PDF')->assertSee('Prepara WhatsApp')->assertSee('allegato manualmente');

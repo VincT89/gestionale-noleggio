@@ -26,12 +26,14 @@
     <p>Filtra per tipo di veicolo, budget, numero di posti e cambio. Scegli l’auto, poi indica dove riconsegnarla: può essere un aeroporto o un altro indirizzo nella zona servita.</p>
     <p>Controlla separatamente il luogo di ritiro e quello di riconsegna nel riepilogo. Date e orari sono riferiti all’Italia.</p>
     <h2 id="prezzi-e-condizioni">Importi e condizioni prima di prenotare</h2>
-    <p>Ogni scheda riporta il totale del noleggio, IVA inclusa, la cauzione separata e il chilometraggio incluso. Se previsti, trovi anche il costo dei chilometri extra e le condizioni indicate dal noleggiatore.</p>
+    <p>Il totale per le date scelte comprende l’IVA e il servizio di prenotazione AMD. La cauzione è indicata a parte e si versa in sede.</p>
+    <h3>Come scelgo il chilometraggio?</h3>
+    <p>La scheda dell’auto indica la formula inclusa. Quando sono disponibili entrambe, trovi già selezionata la Standard da 100 km al giorno. Puoi passare alla Formula Libera anche per un solo giorno e guidare senza limite giornaliero.</p>
+    <p>Il supplemento della Libera può essere al giorno oppure fisso per l’intero noleggio. Prima di confermare vedi quanto costa per le tue date. Entrambe le formule prevedono un massimo di 2.600 km mensili. I chilometri extra si pagano al rientro alla tariffa indicata per l’auto scelta.</p>
     <h2 id="conferma-e-ritiro">Servizio di prenotazione e pagamento del noleggio</h2>
     <p>Il servizio di prenotazione online costa il 10% del noleggio e dei servizi selezionati, incluso AMD Plus. È aggiuntivo ed è incassato e fatturato separatamente da AMD. Per un noleggio breve da 100 €, versi 10 € online e paghi 100 € al ritiro: totale 110 €.</p>
     <p>Per i noleggi inferiori a 30 giorni paghi il noleggio e i servizi al ritiro. Per quelli di almeno 30 giorni paghi il primo periodo al ritiro; i pagamenti successivi sono anticipati ogni 30 giorni o secondo gli accordi scritti. La cauzione rimane separata.</p>
     <p>La conferma richiede disponibilità del veicolo, pagamento verificato e invio del codice di prenotazione. Il noleggiatore verifica i documenti del conducente prima della consegna. L’età minima è di 21 anni per Standard e SUV, 24 per Luxury, con patente da almeno 12 mesi.</p>
-    <p>Per i chilometri puoi trovare la formula Standard, 100 km al giorno, oppure la formula libera senza limite giornaliero: entrambe prevedono un massimo di 2.600 km mensili. La tariffa dei chilometri eccedenti è indicata per l’auto scelta.</p>
     <p>Il 10% versato online viene restituito quando il problema è imputabile ad AMD Point, per esempio se il veicolo non è disponibile dopo la prenotazione. Le altre condizioni di cancellazione sono riportate nei documenti accettati.</p>
     <p><a href="{{ route('public-site.rental-conditions') }}">Leggi le condizioni di noleggio e l’Allegato A</a>.</p>
     <h2 id="consegna-personalizzata">Consegna e ritiro dove ti servono</h2>

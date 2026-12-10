@@ -1,6 +1,7 @@
 @extends('layouts.public-cars')
 @section('title', 'Prenotazione '.$booking->status_label)
 @section('content')
+@php($documentLabel = $booking->status_label === 'Confermata' ? 'conferma' : 'riepilogo')
 @if(request()->routeIs('public-account.*'))@include('public-account.navigation')@endif
 <div class="amd-page-heading amd-photo-heading">
     <div>
@@ -30,8 +31,8 @@
         @else<p>Stato aggiornato della prenotazione: <strong>{{ $booking->status_label }}</strong>.</p>@endif
         @include('public-cars.partials.agreed-options', ['terms' => $car])
         <p>Per richieste relative alla prenotazione, consulta la pagina <a href="{{ route('public-site.support') }}">Assistenza AMD Rent</a> indicando il riferimento {{ $booking->reference }}.</p>
-        <p><a class="amd-button" href="{{ request()->routeIs('public-account.*') ? route('public-account.booking.pdf', ['reference' => $booking->reference, 'download' => 1]) : $booking->pdfUrl(true) }}">Scarica conferma PDF</a></p>
-        <p><a class="amd-button amd-button-secondary" href="{{ request()->routeIs('public-account.*') ? route('public-account.booking.pdf', $booking->reference) : $booking->pdfUrl() }}" target="_blank" rel="noopener noreferrer">Stampa conferma</a></p>
+        <p><a class="amd-button" href="{{ request()->routeIs('public-account.*') ? route('public-account.booking.pdf', ['reference' => $booking->reference, 'download' => 1]) : $booking->pdfUrl(true) }}">Scarica {{ $documentLabel }} PDF</a></p>
+        <p><a class="amd-button amd-button-secondary" href="{{ request()->routeIs('public-account.*') ? route('public-account.booking.pdf', $booking->reference) : $booking->pdfUrl() }}" target="_blank" rel="noopener noreferrer">Stampa {{ $documentLabel }}</a></p>
         <a class="amd-button amd-button-secondary" href="{{ route($routePrefix.'.index', $filters) }}">Torna alla ricerca</a>
     </section>
     <aside class="amd-quote" aria-labelledby="booking-summary-title">@include('public-cars.partials.booking-summary')</aside>

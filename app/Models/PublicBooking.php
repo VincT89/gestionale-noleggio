@@ -71,7 +71,7 @@ class PublicBooking extends Model
                 .'Servizio di prenotazione: '.number_format($this->booking_service_cents / 100, 2, ',', '.')." EUR\n" : '')
             .'Cauzione separata: '.number_format($this->deposit_cents / 100, 2, ',', '.')." EUR\n"
             .$paymentText
-            .($confirmationUrl ? 'Riepilogo e conferma stampabile: '.$confirmationUrl : 'Conserva il riferimento della prenotazione.');
+            .($confirmationUrl ? 'Riepilogo della prenotazione: '.$confirmationUrl : 'Conserva il riferimento della prenotazione.');
     }
 
     public function emailComposeUrl(): string
