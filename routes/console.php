@@ -5,6 +5,8 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('amd-rent:expire-checkouts')->everyMinute()->withoutOverlapping();
+Schedule::command('amd-rent:send-mail')->everyMinute()->withoutOverlapping()
+    ->when(fn () => config('amd_rent.outbound_mail_enabled') && config('amd_rent.outbound_mail_worker'));
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

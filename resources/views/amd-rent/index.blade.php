@@ -12,6 +12,7 @@
             <a class="amr-link" href="{{ route('public-bookings.index') }}">Apri prenotazioni e pagamenti</a>
             @if($pendingPayments)<p><a class="amr-link" href="{{ route('public-bookings.index', ['payment' => 'pending']) }}">Pagamenti in attesa: {{ $pendingPayments }}</a></p>@endif
             @if($reviewPayments)<p><a class="amr-link" href="{{ route('public-bookings.index', ['payment' => 'review']) }}">Pagamenti da verificare: {{ $reviewPayments }}</a></p>@endif
+            @if($pendingCancellations)<p><a class="amr-link" href="{{ route('public-bookings.index', ['cancellation' => 1]) }}">Annullamenti richiesti ({{ $pendingCancellations }})</a></p>@endif
         </section>
     </div>
     <section class="amr-panel app-surface"><h2>Luoghi e consegne</h2><p>Luoghi attivi per le ricerche: {{ $deliveryCount }}. Da “Luoghi serviti” puoi abilitare le richieste per hotel e indirizzi nella tua zona. Per ogni richiesta confermi la possibilità di consegna e il supplemento.</p><div class="amr-actions">@can('vehicle_pricing.update')<a class="amr-button" href="{{ route('public-deliveries.index') }}">Gestisci luoghi serviti</a>@endcan<a class="amr-link" href="{{ route('public-cars.index') }}" target="_blank" rel="noopener noreferrer">Apri AMD Rent</a></div></section>

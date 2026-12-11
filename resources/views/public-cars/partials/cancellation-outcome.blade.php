@@ -2,7 +2,7 @@
     <p><strong>Cancellazione della prenotazione.</strong>
     @if($cancellation['cause'] === 'customer')
         Il cliente ha richiesto l’annullamento.
-        @if($booking->online_paid_cents > 0 && !$booking->refunded_cents)
+        @if($booking->online_paid_cents > 0 && !$booking->refunded_cents && \App\Services\AmdRent\BookingPaymentPolicy::isService($booking->quote_snapshot ?? []))
             La quota del servizio di prenotazione versata online resta ad AMD.
         @endif
     @elseif($cancellation['cause'] === 'supplier')

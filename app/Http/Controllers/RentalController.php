@@ -8,6 +8,7 @@ use App\Models\RentalChecklist;
 use App\Domain\Pricing\VehiclePricingService;
 use App\Domain\Rentals\Guards\CloseRentalGuard;
 use App\Domain\Fees\AdminFeeResolver;
+use App\Services\AmdRent\OutboundMail;
 use App\Services\Rentals\RentalPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -382,7 +383,11 @@ class RentalController extends Controller
     {
         if ($rental->booking_channel !== 'amd_rent') return;
         $booking = $rental->publicBooking()->lockForUpdate()->first();
-        if (!\App\Services\AmdRent\DriverHandover::applies($booking)) return;
+        if (!$booking) return;
+        if (!\App\Services\AmdRent\DriverHandover::applies($booking) && $booking->cancellation_requested_at === null) {
+            app(OutboundMail::class)->forBooking('booking_cancelled', $booking);
+            return;
+        }
         abort_if(in_array($booking->payment_status, ['pending', 'review'], true), 409, 'Verifica prima il pagamento in AMD Rent.');
         $data = $request->validate([
             'cancellation_cause' => [$noShow ? 'exclude' : 'required', Rule::in(['customer', 'supplier', 'driver_mismatch', 'other'])],
@@ -395,6 +400,7 @@ class RentalController extends Controller
             'operator_id' => $request->user()->id, 'recorded_at' => now()->toIso8601String(),
         ];
         $booking->save();
+        app(OutboundMail::class)->forBooking('booking_cancelled', $booking);
     }
 
     /**

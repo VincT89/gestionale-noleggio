@@ -253,10 +253,15 @@ class PublicBookingController extends Controller
         Gate::authorize('rentals.viewAny');
         \App\Support\AmdRentAccess::check($request->user());
         abort_unless($request->user()?->is_active && $request->user()?->organization?->is_active, 403);
-        $filters = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'payment' => ['nullable', \Illuminate\Validation\Rule::in(['pending', 'paid', 'expired', 'failed', 'review', 'refunded', 'pickup'])]]);
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'payment' => ['nullable', \Illuminate\Validation\Rule::in(['pending', 'paid', 'expired', 'failed', 'review', 'refunded', 'pickup'])],
+            'cancellation' => ['sometimes', 'boolean'],
+        ]);
         $query = PublicBooking::with(['rental.vehicle', 'organization'])
             ->when(!$request->user()->hasRole('admin'), fn ($q) => $q->where('organization_id', $request->user()->organization_id));
         if (!empty($filters['payment'])) $query->where('payment_status', $filters['payment']);
+        if (!empty($filters['cancellation'])) $query->awaitingCancellation();
         if (!empty($filters['q'])) {
             $query->where(fn ($q) => $q->where('reference', 'like', '%'.$filters['q'].'%')
                 ->orWhere('email', 'like', '%'.$filters['q'].'%')->orWhere('last_name', 'like', '%'.$filters['q'].'%'));

@@ -76,13 +76,13 @@ class BookingPayments
         }
     }
 
-    public function settle(array $session): void
+    public function settle(array $session, bool $notify = true): void
     {
         $reference = $session['metadata']['booking_reference'] ?? null;
         $candidate = PublicBooking::where('reference', $reference)->where('payment_method', 'stripe')->first();
         if (!$candidate) return;
         // Same lock order as rental lifecycle actions: rental, then booking.
-        DB::transaction(function () use ($candidate, $session) {
+        DB::transaction(function () use ($candidate, $session, $notify) {
             $rental = Rental::withTrashed()->lockForUpdate()->findOrFail($candidate->rental_id);
             $booking = PublicBooking::lockForUpdate()->findOrFail($candidate->id);
             $this->assertSession($booking, $session);
@@ -105,6 +105,9 @@ class BookingPayments
                 }
                 $booking->update(['payment_status' => $status, 'online_paid_cents' => $booking->online_due_cents, 'paid_at' => now(),
                     'stripe_session_id' => $session['id'], 'stripe_payment_intent' => $session['payment_intent'] ?? null, 'checkout_url' => null]);
+                if ($notify) {
+                    app(OutboundMail::class)->forBooking($status === 'paid' ? 'booking_paid' : 'booking_payment_review', $booking);
+                }
             } elseif (($session['status'] ?? null) === 'expired' && $booking->payment_status === 'pending') {
                 if ($rental->status === 'reserved') $rental->forceFill(['status' => 'cancelled'])->save();
                 $booking->update(['payment_status' => 'expired', 'stripe_session_id' => $session['id'], 'checkout_url' => null]);
@@ -131,6 +134,7 @@ class BookingPayments
         $intent = $charge['payment_intent'] ?? '';
         if (!is_string($intent) || !str_starts_with($intent, 'pi_')) throw new \RuntimeException('Riferimento Stripe del rimborso mancante.');
         $candidate = PublicBooking::where('payment_method', 'stripe')->where('stripe_payment_intent', $intent)->first();
+        $session = null;
         if (!$candidate && !empty($charge['metadata']['booking_reference'])) {
             $candidate = PublicBooking::where('payment_method', 'stripe')->where('reference', $charge['metadata']['booking_reference'])->first();
             if ($candidate) {
@@ -139,12 +143,14 @@ class BookingPayments
                 $session = $this->stripe->retrieve($candidate->stripe_session_id);
                 $this->assertSession($candidate, $session);
                 if (($session['payment_intent'] ?? '') !== $intent || ($session['payment_status'] ?? '') !== 'paid') throw new \RuntimeException('Rimborso da verificare con la sessione originale.');
-                $this->settle($session);
-                $candidate->refresh();
             }
         }
         if (!$candidate) return;
-        DB::transaction(function () use ($candidate, $charge) {
+        DB::transaction(function () use ($candidate, $charge, $session) {
+            /** A refund received before checkout completion must not send an interim paid confirmation. */
+            if ($session !== null) {
+                $this->settle($session, notify: false);
+            }
             $rental = Rental::withTrashed()->lockForUpdate()->findOrFail($candidate->rental_id);
             $booking = PublicBooking::lockForUpdate()->findOrFail($candidate->id);
             $refunded = (int) ($charge['amount_refunded'] ?? 0);
@@ -161,6 +167,7 @@ class BookingPayments
                 $fee = app(\App\Domain\Fees\AdminFeeResolver::class)->calculateForRental($rental);
                 $rental->forceFill(['admin_fee_amount' => $fee['amount']])->save();
             }
+            app(OutboundMail::class)->forBooking('refund_registered', $booking);
         }, 3);
     }
 }

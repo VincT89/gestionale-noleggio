@@ -3,11 +3,17 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\URL;
 use App\Services\AmdRent\BookingPaymentPolicy;
 
 class PublicBooking extends Model
 {
+    public const CANCELLATION_REQUEST_REASONS = [
+        'customer' => 'Devo rinunciare al noleggio',
+        'supplier' => 'Il noleggiatore ha segnalato un problema con la consegna',
+    ];
+
     protected $guarded = ['id'];
     protected $hidden = ['request_hash', 'checkout_payload', 'checkout_url', 'stripe_session_id', 'stripe_payment_intent', 'payment_review_history'];
     protected $casts = [
@@ -17,11 +23,41 @@ class PublicBooking extends Model
         'online_due_cents' => 'integer', 'online_paid_cents' => 'integer', 'refunded_cents' => 'integer',
         'delivery_fee_cents' => 'integer', 'checkout_payload' => 'array', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime',
         'payment_review_history' => 'array', 'cancellation_details' => 'array',
+        'cancellation_requested_at' => 'datetime',
     ];
 
     public function rental() { return $this->belongsTo(Rental::class)->withTrashed(); }
     public function organization() { return $this->belongsTo(Organization::class)->withTrashed(); }
     public function offer() { return $this->belongsTo(PublicRentalOffer::class, 'public_rental_offer_id'); }
+
+    public function scopeAwaitingCancellation(Builder $query): Builder
+    {
+        return $query->whereNotNull('cancellation_requested_at')
+            ->whereIn('payment_status', ['paid', 'pickup', 'review'])
+            ->whereHas('rental', fn (Builder $rental) => $rental->withoutTrashed()->where('status', 'reserved')->whereNull('actual_pickup_at'));
+    }
+
+    public function hasPendingCancellation(): bool
+    {
+        return $this->cancellation_requested_at !== null && $this->reservedBeforeHandover()
+            && in_array($this->payment_status, ['paid', 'pickup', 'review'], true);
+    }
+
+    public function canRequestCancellation(): bool
+    {
+        return $this->cancellation_requested_at === null && $this->reservedBeforeHandover()
+            && $this->pickup_at->isFuture() && in_array($this->payment_status, ['paid', 'pickup'], true);
+    }
+
+    public function requiresCancellationFeeAcknowledgement(): bool
+    {
+        return $this->online_paid_cents > $this->refunded_cents && BookingPaymentPolicy::isService($this->quote_snapshot ?? []);
+    }
+
+    private function reservedBeforeHandover(): bool
+    {
+        return $this->rental?->status === 'reserved' && !$this->rental->trashed() && $this->rental->actual_pickup_at === null;
+    }
 
     public function confirmationUrl(): string
     {

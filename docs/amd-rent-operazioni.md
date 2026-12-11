@@ -111,6 +111,19 @@ Il pagamento riserva temporaneamente la vettura. Un rifiuto definitivo di apertu
 
 I rimborsi si eseguono dal pannello Stripe e vengono riportati come movimenti separati. Non si elimina l’incasso originale. Dopo un rimborso, la prenotazione richiede una verifica admin: dopo avere controllato Stripe e l’accordo col cliente, l’admin può mantenere una prenotazione ancora valida con saldo aggiornato, oppure annullarla dopo un rimborso completo se il noleggio non è iniziato. La decisione e la nota vengono conservate. Una prenotazione già annullata non viene riattivata. Non è stata impostata una politica automatica di annullamento o rimborso.
 
+## Annullamenti dall’area cliente ed email operative
+
+Dal dettaglio di una prenotazione confermata, il cliente con email verificata può richiedere l’annullamento prima del ritiro. Per la rinuncia volontaria al noleggio con quota di prenotazione già versata, il cliente conferma di aver letto l’importo che resta ad AMD. Se il noleggiatore ha segnalato un problema di consegna, il cliente descrive il problema.
+
+In ERA, aprire **AMD Rent → Prenotazioni e pagamenti → Annullamenti → Solo richieste da gestire**. Il noleggiatore assegnato e gli amministratori vedono la richiesta. L’operatore apre il noleggio, verifica la causale e usa **Cancella**. ERA aggiorna la disponibilità quando viene registrato l’annullamento. Gli eventuali rimborsi seguono il flusso Stripe descritto sopra.
+
+Per attivare gli avvisi dopo le migrazioni e la build:
+
+- Configurare il trasporto `MAIL_*` e un mittente autorizzato sull’installazione AMD Rent. Impostare `APP_URL` e `AMD_RENT_DOMAIN` con l’origine pubblica corretta e `AMD_RENT_MANAGEMENT_URL` con l’URL HTTPS di ERA per i collegamenti operativi.
+- Impostare `AMD_RENT_OUTBOUND_MAIL_ENABLED=true` su AMD Rent ed ERA e compilare `AMD_RENT_OUTBOUND_MAIL_STAFF_EMAIL` con la casella operativa AMD in entrambe le installazioni. Gli avvisi operativi ai noleggiatori usano l’email della loro organizzazione in ERA.
+- Impostare `AMD_RENT_OUTBOUND_MAIL_WORKER=true` sull’installazione AMD Rent e mantenere il processo `php artisan schedule:run` attivo ogni minuto. Il comando `php artisan amd-rent:send-mail` elabora gli avvisi in attesa usando la configurazione dell’installazione da cui viene eseguito.
+- Provare i flussi con un archivio di collaudo e recapiti controllati. Verificare la consegna al cliente, al noleggiatore interessato e alla casella operativa AMD per i rispettivi eventi. Il riepilogo del comando distingue gli invii eseguiti dagli errori da riprovare e dagli invii che hanno esaurito i tentativi.
+
 ## Configurazione prima dell’attivazione
 
 Le credenziali operative non sono state inserite. `.env.example` documenta:

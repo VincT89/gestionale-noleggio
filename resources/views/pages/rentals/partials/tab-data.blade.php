@@ -40,6 +40,11 @@
     $dmgCount = $rental->damages->count();
     $dmgNoPic = $rental->damages->filter(fn($d)=>$d->getMedia('photos')->isEmpty())->count();
 @endphp
+@if($rental->booking_channel === 'amd_rent' && $rental->publicBooking?->hasPendingCancellation())
+    <div class="mt-4 rounded-md border border-amber-400 bg-amber-50 p-4 text-amber-950">
+        @include('amd-rent.cancellation-request', ['booking' => $rental->publicBooking])
+    </div>
+@endif
 @if($rental->booking_channel === 'amd_rent' && filled($rental->publicBooking?->quote_snapshot['booking_details']['special_requests'] ?? null))
     <div class="my-4 border-l-4 border-amber-500 p-4 bg-amber-50 text-amber-950">
         @include('public-cars.partials.special-request-note', ['note' => $rental->publicBooking->quote_snapshot['booking_details']['special_requests']])

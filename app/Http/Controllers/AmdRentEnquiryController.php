@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\{AmdRentEnquiry, AmdRentDocument, Organization};
 use App\Support\AmdRentAccess;
-use App\Services\AmdRent\DeliveryBookingRecovery;
+use App\Services\AmdRent\{DeliveryBookingRecovery, OutboundMail};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Storage};
 use Illuminate\Support\Str;
@@ -112,9 +112,27 @@ class AmdRentEnquiryController extends Controller
             }
             $case->update($changes);
             $this->event($case, $request, 'Pratica aggiornata: '.$case->status_label.'.');
+            $this->notifyOutcome($case);
         });
         return back()->with('status', 'Pratica aggiornata.');
     }
+
+    private function notifyOutcome(AmdRentEnquiry $case): void
+    {
+        $mail = app(OutboundMail::class);
+        if ($case->status === 'lost' && $case->wasChanged('status')) {
+            $mail->forEnquiry($case->type === 'delivery' ? 'delivery_declined' : 'long_term_declined', $case);
+        }
+        if ($case->type === 'delivery' && $case->status === 'quoted'
+            && $case->wasChanged(['status', 'delivery_fee_cents', 'quote_expires_at'])) {
+            $mail->forEnquiry('delivery_quoted', $case);
+        }
+        if ($case->type === 'long_term' && $case->organization_id && $case->wasChanged('organization_id')
+            && !in_array($case->status, ['lost', 'signed'], true)) {
+            $mail->forEnquiry('long_term_assigned', $case);
+        }
+    }
+
     public function reopenDelivery(Request $request, int $enquiry, DeliveryBookingRecovery $recovery)
     {
         AmdRentAccess::check($request->user(), true);
@@ -140,6 +158,7 @@ class AmdRentEnquiryController extends Controller
             $case->quotes()->create(collect($data)->except(['monthly', 'upfront'])->all() + ['monthly_cents' => (int) round($data['monthly'] * 100), 'upfront_cents' => (int) round($data['upfront'] * 100)]);
             $case->update(['status' => 'quoted', 'revision' => $case->revision + 1]);
             $this->event($case, $request, 'Nuovo preventivo della società '.$data['supplier'].'.');
+            app(OutboundMail::class)->forEnquiry('long_term_quoted', $case);
         });
         return back()->with('status', 'Preventivo aggiunto allo storico.');
     }

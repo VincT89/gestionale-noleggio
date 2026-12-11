@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\AmdRent\PublicCustomerRecords;
+use App\Models\{PublicBooking, Rental};
+use App\Services\AmdRent\{OutboundMail, PublicCustomerRecords};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Storage, Validator};
 use Illuminate\Validation\{Rule, ValidationException};
@@ -38,6 +39,47 @@ class PublicCustomerController extends Controller
     {
         $this->customer($request)->bookings()->where('reference', $reference)->firstOrFail();
         return app(PublicBookingController::class)->pdf($reference);
+    }
+
+    public function requestCancellation(Request $request, string $reference, OutboundMail $mail)
+    {
+        $customer = $this->customer($request);
+        $booking = $customer->bookings()->where('reference', $reference)->firstOrFail();
+
+        DB::transaction(function () use ($request, $customer, $booking, $mail) {
+            /** Match Stripe and ERA's lock order before checking eligibility. */
+            $rental = Rental::withTrashed()->lockForUpdate()->findOrFail($booking->rental_id);
+            $locked = $customer->bookings()->lockForUpdate()->findOrFail($booking->id);
+            if ($locked->cancellation_requested_at !== null) return;
+            $locked->setRelation('rental', $rental);
+            abort_unless($locked->canRequestCancellation(), 409, 'Contatta l’assistenza AMD Rent per gestire questa prenotazione.');
+
+            $validator = Validator::make($request->all(), [
+                'reason' => ['required', Rule::in(array_keys(PublicBooking::CANCELLATION_REQUEST_REASONS))],
+                'note' => ['required_if:reason,supplier', 'nullable', 'string', 'max:1000'],
+                'acknowledge_fee' => ['exclude_unless:reason,customer', Rule::excludeIf(!$locked->requiresCancellationFeeAcknowledgement()), 'accepted'],
+            ], [
+                'reason.*' => 'Scegli il motivo dell’annullamento.',
+                'note.required_if' => 'Descrivi il problema con la consegna.',
+                'note.max' => 'Puoi inserire fino a 1.000 caratteri.',
+                'acknowledge_fee.*' => 'Conferma di aver letto cosa succede alla quota versata.',
+            ]);
+            if ($validator->fails()) {
+                throw (new ValidationException($validator))->errorBag('cancellation')
+                    ->redirectTo(route('public-account.booking', $locked->reference));
+            }
+            $data = $validator->validated();
+
+            $locked->forceFill([
+                'cancellation_requested_at' => now(),
+                'cancellation_request_reason' => $data['reason'],
+                'cancellation_request_note' => $data['note'] ?? null,
+            ])->save();
+            $mail->forBooking('cancellation_requested', $locked);
+        }, 3);
+
+        return redirect()->route('public-account.booking', $reference, 303)
+            ->with('status', 'Richiesta di annullamento inviata. Puoi seguirne l’esito da questa pagina.');
     }
 
     public function enquiries(Request $request)

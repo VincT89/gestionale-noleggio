@@ -31,6 +31,9 @@
 </div>
 <div class="amd-detail">
     <section class="amd-detail-info" aria-label="Informazioni sulla prenotazione">
+        @if(request()->routeIs('public-account.booking') && session('status'))
+            <p class="amd-account-notice" role="status">{{ session('status') }}</p>
+        @endif
         @if(session('payment_error'))<div class="amd-errors" role="alert">{{ session('payment_error') }}</div>@endif
         @if($booking->payment_status === 'pending')
             <h2>Vuoi completare la prenotazione?</h2>
@@ -53,6 +56,9 @@
             <p>Tieni a portata di mano il riferimento e la patente del conducente. Il noleggiatore verificherà i documenti e completerà con te il contratto alla consegna.</p>
         @endif
         @include('public-cars.partials.cancellation-outcome')
+        @if(request()->routeIs('public-account.booking'))
+            @include('public-account.booking-cancellation')
+        @endif
         @include('public-cars.partials.agreed-options', ['terms' => $car])
         <p>Hai bisogno di aiuto? Contatta <a href="{{ route('public-site.support') }}">Assistenza AMD Rent</a> indicando il riferimento {{ $booking->reference }}.</p>
         <p><a class="amd-button" href="{{ request()->routeIs('public-account.*') ? route('public-account.booking.pdf', ['reference' => $booking->reference, 'download' => 1]) : $booking->pdfUrl(true) }}">Scarica {{ $documentLabel }} PDF</a></p>

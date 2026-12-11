@@ -225,7 +225,7 @@
     {{-- Cancella --}}
     <form method="POST" action="{{ route('rentals.cancel', $rental) }}" data-phase="cancelled" x-on:submit.prevent="submit($el)">
         @csrf
-        @if($rental->booking_channel === 'amd_rent' && \App\Services\AmdRent\DriverHandover::applies($rental->publicBooking))
+        @if($rental->booking_channel === 'amd_rent' && (\App\Services\AmdRent\DriverHandover::applies($rental->publicBooking) || $rental->publicBooking?->hasPendingCancellation()))
             <fieldset class="space-y-2 mb-3" x-show="canCancel" x-data="{ cause: '' }">
                 <legend class="font-semibold">Motivo della cancellazione AMD Rent</legend>
                 <select class="select select-bordered w-full" name="cancellation_cause" aria-label="Motivo della cancellazione" x-model="cause" required>
@@ -238,7 +238,11 @@
                 <label class="block">Dettagli della richiesta o della mancata consegna
                     <textarea name="cancellation_note" maxlength="1000" :required="cause !== '' && cause !== 'customer'" class="textarea textarea-bordered w-full"></textarea>
                 </label>
-                <p class="text-sm">Per la cancellazione richiesta dal cliente AMD trattiene il 10% versato online. In caso di mancata consegna AMD verifica la causa e l’eventuale rimborso.</p>
+                @if(\App\Services\AmdRent\BookingPaymentPolicy::isService($rental->publicBooking->quote_snapshot ?? []))
+                    <p class="text-sm">Per la cancellazione richiesta dal cliente AMD trattiene il 10% versato online. In caso di mancata consegna AMD verifica la causa e l’eventuale rimborso.</p>
+                @else
+                    <p class="text-sm">Verifica le condizioni concordate e indica il motivo per gestire l’eventuale rimborso.</p>
+                @endif
             </fieldset>
         @endif
         <button class="btn btn-error btn-block shadow-none

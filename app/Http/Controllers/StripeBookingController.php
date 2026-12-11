@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\PublicBooking;
-use App\Services\AmdRent\{BookingPaymentPolicy, BookingPayments};
+use App\Services\AmdRent\{BookingPaymentPolicy, BookingPayments, OutboundMail};
 use Illuminate\Http\Request;
 use Stripe\Webhook;
 use App\Models\Rental;
@@ -49,6 +49,7 @@ class StripeBookingController extends Controller
             $locked = PublicBooking::lockForUpdate()->findOrFail($booking->id);
             abort_unless($locked->payment_status === 'review' && $locked->refunded_cents === (int) $data['refund_snapshot'], 409, 'Il pagamento è cambiato. Aggiorna la pagina.');
             $error = fn ($message) => ValidationException::withMessages(['payment' => $message]);
+            $cancelledNow = $data['action'] === 'cancel' && $rental->status !== 'cancelled';
             if ($data['action'] === 'cancel') {
                 if ($locked->online_paid_cents <= 0 || $locked->refunded_cents !== $locked->online_paid_cents) throw $error('Il rimborso completo deve prima risultare riconciliato da Stripe.');
                 if (!in_array($rental->status, ['reserved', 'cancelled']) || $rental->actual_pickup_at) throw $error('Un noleggio già iniziato richiede la gestione del rientro prima della chiusura.');
@@ -71,6 +72,11 @@ class StripeBookingController extends Controller
             $history[] = ['at' => now()->toIso8601String(), 'user_id' => $request->user()->id, 'action' => $data['action'],
                 'note' => $data['note'], 'online_paid_cents' => $locked->online_paid_cents, 'refunded_cents' => $locked->refunded_cents];
             $locked->update(['payment_status' => $status, 'payment_review_history' => $history]);
+            if ($cancelledNow) {
+                app(OutboundMail::class)->forBooking('booking_cancelled', $locked);
+            } elseif ($status === 'paid') {
+                app(OutboundMail::class)->forBooking('booking_paid', $locked);
+            }
         }, 3);
         return back()->with('status', 'Verifica del pagamento registrata.');
     }

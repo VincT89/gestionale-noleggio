@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Domain\Rentals\{PublicBookingService, PublicVehicleSearch};
 use App\Models\{AmdRentEnquiry, VehiclePricelist};
 use App\Http\Requests\PublicLongTermRequest;
-use App\Services\AmdRent\{BookingOptions, DeliveryBookingRecovery, DeliveryQuotes};
+use App\Services\AmdRent\{BookingOptions, DeliveryBookingRecovery, DeliveryQuotes, OutboundMail};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\{Crypt, DB};
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -27,7 +27,7 @@ class PublicEnquiryController extends Controller
         $issued = $request->session()->get('amd_enquiry_tokens.'.$data['request_token']);
         abort_unless($issued && $issued > now()->subHours(2)->timestamp, 419, 'Il modulo è scaduto. Riapri la pagina.');
         $hash = hash('sha256', 'long_term:'.$data['request_token']);
-        $case = AmdRentEnquiry::firstOrCreate(['request_hash' => $hash], collect($data)->except(['request_token', 'accept_contact', 'website'])->all()
+        $case = $this->saveSubmittedEnquiry($hash, collect($data)->except(['request_token', 'accept_contact', 'website'])->all()
             + ['type' => 'long_term', 'reference' => 'LT-'.Str::upper(Str::random(12))]);
         return redirect()->to($case->publicUrl(), 303);
     }
@@ -54,7 +54,7 @@ class PublicEnquiryController extends Controller
         $car['legal_documents'] = app(\App\Services\LegalDocuments::class)->bookingSnapshot();
         $car = app(BookingOptions::class)->apply($car, $intent);
         abort_unless($car['custom_delivery_enabled'], 422, 'Il noleggiatore non accetta richieste di consegna personalizzata per questo luogo.');
-        $case = AmdRentEnquiry::firstOrCreate(['request_hash' => $hash], [
+        $case = $this->saveSubmittedEnquiry($hash, [
             'type' => 'delivery', 'reference' => 'CON-'.Str::upper(Str::random(12)), 'organization_id' => $car['supplier_id'],
             'customer_name' => trim($contact['first_name'].' '.$contact['last_name']), 'email' => $contact['email'], 'phone' => $contact['phone'],
             'delivery_address' => $data['delivery_address'], 'notes' => $data['delivery_notes'] ?? null,
@@ -67,6 +67,19 @@ class PublicEnquiryController extends Controller
         ]);
         return redirect()->to($case->publicUrl(), 303);
     }
+
+    private function saveSubmittedEnquiry(string $hash, array $attributes): AmdRentEnquiry
+    {
+        return DB::transaction(function () use ($hash, $attributes) {
+            /** Insert first so a simultaneous resubmission can read the winning row without an old snapshot. */
+            $case = AmdRentEnquiry::query()->createOrFirst(['request_hash' => $hash], $attributes);
+            if ($case->wasRecentlyCreated) {
+                app(OutboundMail::class)->forEnquiry($case->type === 'delivery' ? 'delivery_requested' : 'long_term_requested', $case);
+            }
+            return $case;
+        }, 3);
+    }
+
     public function show(string $reference)
     {
         $case = AmdRentEnquiry::with('quotes')->where('reference', $reference)->firstOrFail();

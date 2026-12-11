@@ -27,6 +27,8 @@ Route::prefix('area-cliente')->name('public-account.')->group(function () {
         Route::get('/', [PublicCustomerController::class, 'bookings'])->name('bookings');
         Route::get('/prenotazioni/{reference}', [PublicCustomerController::class, 'booking'])->name('booking');
         Route::get('/prenotazioni/{reference}/pdf', [PublicCustomerController::class, 'pdf'])->middleware('throttle:30,1,public-account-pdf-')->name('booking.pdf');
+        Route::post('/prenotazioni/{reference}/annullamento', [PublicCustomerController::class, 'requestCancellation'])
+            ->middleware('throttle:10,1,public-account-cancellation-')->name('booking.cancellation.store');
         Route::get('/richieste', [PublicCustomerController::class, 'enquiries'])->name('enquiries');
         Route::get('/richieste/{reference}', [PublicCustomerController::class, 'enquiry'])->name('enquiry');
         Route::post('/richieste/{reference}/documenti', [PublicCustomerController::class, 'upload'])->middleware('throttle:10,1,public-account-upload-')->name('documents.upload');

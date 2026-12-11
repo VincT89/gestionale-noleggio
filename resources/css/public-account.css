@@ -5,6 +5,8 @@
 .amd-account-form h2, .amd-account-form p { margin: 0; }
 .amd-account-form .amd-errors { margin: 0; }
 .amd-account-form .amd-button { justify-self: start; }
+.amd-account-cancellation { margin: 20px 0; }
+.amd-account-cancellation[open] > summary { margin-bottom: 12px; }
 .amd-account-form .password-field input { padding-right: 48px; }
 .amd-account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .amd-account-notice { padding: 16px 20px; border-left: 4px solid var(--amd-blue); background: #edf3f8; line-height: 1.6; margin: 0 0 20px; overflow-wrap: anywhere; }
