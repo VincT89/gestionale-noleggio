@@ -121,8 +121,16 @@ Per attivare gli avvisi dopo le migrazioni e la build:
 
 - Configurare il trasporto `MAIL_*` e un mittente autorizzato sull’installazione AMD Rent. Impostare `APP_URL` e `AMD_RENT_DOMAIN` con l’origine pubblica corretta e `AMD_RENT_MANAGEMENT_URL` con l’URL HTTPS di ERA per i collegamenti operativi.
 - Impostare `AMD_RENT_OUTBOUND_MAIL_ENABLED=true` su AMD Rent ed ERA e compilare `AMD_RENT_OUTBOUND_MAIL_STAFF_EMAIL` con la casella operativa AMD in entrambe le installazioni. Gli avvisi operativi ai noleggiatori usano l’email della loro organizzazione in ERA.
-- Impostare `AMD_RENT_OUTBOUND_MAIL_WORKER=true` sull’installazione AMD Rent e mantenere il processo `php artisan schedule:run` attivo ogni minuto. Il comando `php artisan amd-rent:send-mail` elabora gli avvisi in attesa usando la configurazione dell’installazione da cui viene eseguito.
+- Con un database condiviso e uno scheduler Plesk per dominio, usare le impostazioni qui sotto. Mantenere `php artisan schedule:run` attivo ogni minuto in entrambe le installazioni. Il comando `php artisan amd-rent:send-mail` usa la configurazione dell’installazione da cui viene eseguito.
 - Provare i flussi con un archivio di collaudo e recapiti controllati. Verificare la consegna al cliente, al noleggiatore interessato e alla casella operativa AMD per i rispettivi eventi. Il riepilogo del comando distingue gli invii eseguiti dagli errori da riprovare e dagli invii che hanno esaurito i tentativi.
+
+| Impostazione `.env` | ERA | AMD Rent con Stripe configurato |
+| --- | --- | --- |
+| `ERA_ASSIGNMENTS_SCHEDULE_ENABLED` | `true` | `false` |
+| `AMD_RENT_CHECKOUT_EXPIRY_SCHEDULE_ENABLED` | `false` | `true` |
+| `AMD_RENT_OUTBOUND_MAIL_WORKER` | `false` | `true` |
+
+Dopo il rilascio, aggiornare la cache della configurazione su entrambi i domini. Con `php artisan schedule:list`, verificare che ERA elenchi le attività delle assegnazioni e AMD Rent quella di riconciliazione Stripe e quella di invio delle email.
 
 ## Configurazione prima dell’attivazione
 
@@ -139,7 +147,7 @@ Usare inizialmente le chiavi dell’ambiente di test Stripe. La chiave segreta e
 
 Configurare il webhook sul dominio pubblico, percorso `/amd-rent/stripe/webhook`. Eventi supportati: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `charge.refunded`. Checkout attualmente accetta carte; non usa metodi con conferma differita. Le notifiche sono validate con firma, importo, valuta, ambiente e riferimenti della prenotazione. Stripe non garantisce l’ordine degli eventi: il codice riconcilia anche un rimborso arrivato prima della conferma. Riferimenti: [webhook Stripe](https://docs.stripe.com/webhooks), [firma delle notifiche](https://docs.stripe.com/webhooks/signature), [Checkout](https://docs.stripe.com/api/checkout/sessions/create).
 
-Il processo pianificato Laravel deve essere attivo ogni minuto (`php artisan schedule:run` nella cartella dell’applicazione). Esegue anche `amd-rent:expire-checkouts`. Non eseguire le migrazioni, la build o il processo pianificato da una seconda installazione collegata per errore a un database diverso da quello previsto per il gestionale.
+Il processo pianificato Laravel deve essere attivo ogni minuto (`php artisan schedule:run` nella cartella dell’applicazione). La riconciliazione con `amd-rent:expire-checkouts` va eseguita dall’installazione configurata per Stripe. Nei rilasci su due domini usare le impostazioni per dominio indicate sopra.
 
 Per il rilascio, dopo il backup e con il database corretto selezionato: installare le dipendenze dal nuovo `composer.lock`, applicare le migrazioni e aggiornare cache e asset. I comandi sono:
 
