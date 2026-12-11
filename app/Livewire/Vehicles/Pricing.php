@@ -47,9 +47,9 @@ class Pricing extends Component
     public ?float $extra_km_eur = null;
     public ?float $deposit_eur = null;
     public array $driver_age_rules = [
-        'age_21' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
-        'age_22_23' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
-        'age_24_plus' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
+        'age_18_21' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
+        'age_22_26' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
+        'age_27_plus' => ['enabled' => false, 'amount' => null, 'unit' => 'day'],
     ];
     public string $rounding = 'none';
     public ?string $notes = null;
@@ -193,7 +193,7 @@ class Pricing extends Component
                 $rules['free_mileage_unit'] = ['required', 'in:day,rental'];
                 $rules['free_mileage_eur'] = ['required', 'numeric', 'min:0.01', 'max:42949672.95', 'decimal:0,2'];
             }
-            $rules['driver_age_rules'] = ['array:age_21,age_22_23,age_24_plus'];
+            $rules['driver_age_rules'] = ['array:'.implode(',', array_keys(\App\Services\AmdRent\DriverAgePricing::BANDS))];
             foreach (array_keys(\App\Services\AmdRent\DriverAgePricing::BANDS) as $band) {
                 $prefix = 'driver_age_rules.'.$band;
                 $rules[$prefix.'.enabled'] = ['required', 'boolean'];

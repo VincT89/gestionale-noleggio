@@ -558,7 +558,7 @@ class AmdRentDemoCleanupTest extends PublicBookingTestCase
         foreach (\App\Models\VehiclePricelist::where('renter_org_id', 4)->get() as $price) {
             $price->update(['driver_age_supplements' => array_replace($price->driver_age_supplements ?? [], [
                 '_public_age_policy' => \App\Services\AmdRent\DriverAgePricing::CURRENT,
-                'age_24_plus' => ['amount_cents' => 0, 'unit' => 'rental'],
+                'age_27_plus' => ['amount_cents' => 0, 'unit' => 'rental'],
             ])]);
         }
         $search = app(\App\Domain\Rentals\PublicVehicleSearch::class);

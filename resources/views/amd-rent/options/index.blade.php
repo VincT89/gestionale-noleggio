@@ -21,43 +21,66 @@
         </form>
 
         @if($organization)
-            <section class="amr-panel app-surface">
+            <div class="amr-options-heading">
                 <h2>{{ $organization->name }}</h2>
-                <p>La protezione standard e AMD Plus più specifiche prevalgono: prima l’auto, poi il gruppo, poi tutte le auto del noleggiatore.</p>
-                <div class="amr-actions">
-                    @foreach(\App\Models\AmdRentOption::KINDS as $kind => $label)
-                        <a class="amr-button" href="{{ route('amd-rent.options.create', [$organization, $kind]) }}">Aggiungi {{ $label }}</a>
-                    @endforeach
-                </div>
+                <p class="app-muted">Per Standard e Plus vale prima la configurazione della singola auto, poi quella del gruppo, infine quella del noleggiatore.</p>
+            </div>
 
-                @forelse($options as $option)
-                    <div class="amr-row">
-                        <div class="amr-row-title">
-                            <a class="amr-link font-semibold" href="{{ route('amd-rent.options.edit', $option) }}">{{ $option->name }}</a>
-                            <span>{{ $option->published ? 'Pubblicata' : 'Bozza' }}</span>
-                            @if($option->kind === 'service')<span>{{ $option->is_available ? 'Disponibile' : 'Non disponibile' }}</span>@endif
+            @foreach(\App\Models\AmdRentOption::KINDS as $kind => $label)
+                @php
+                    $items = $optionsByKind[$kind];
+                    $description = match ($kind) {
+                        'standard' => 'Inclusa nel noleggio. Qui scegli le coperture di base e le relative franchigie.',
+                        'plus' => 'Il cliente può aggiungerla per ridurre le franchigie. Qui imposti la riduzione e il prezzo.',
+                        'service' => 'Accessori e servizi che il cliente può aggiungere, come seggiolino o seconda guida.',
+                    };
+                @endphp
+                <section id="options-{{ $kind }}" class="amr-panel app-surface amr-option-group" data-kind="{{ $kind }}" aria-labelledby="heading-{{ $kind }}">
+                    <div class="amr-option-group-head">
+                        <div>
+                            <h3 id="heading-{{ $kind }}">{{ $kind === 'service' ? 'Servizi extra' : $label }}</h3>
+                            <p class="app-muted">{{ $description }}</p>
                         </div>
-                        <p class="app-muted">
-                            @if($option->vehicle_id)
-                                {{ $option->vehicle ? trim($option->vehicle->make.' '.$option->vehicle->model).' — '.$option->vehicle->plate : 'Veicolo non disponibile' }}
-                            @elseif($option->vehicle_product_id)
-                                Gruppo {{ $option->product?->name }}
-                            @else
-                                Tutte le auto del noleggiatore
-                            @endif
-                            @if($option->price_unit === 'multiplier' && $option->price_multiplier_bps !== null)
-                                · Tariffa auto ×{{ rtrim(rtrim(number_format($option->price_multiplier_bps / \App\Models\AmdRentOption::MULTIPLIER_SCALE, 4, ',', ''), '0'), ',') }}
-                            @elseif($option->price_cents !== null)
-                                · {{ number_format($option->price_cents / 100, 2, ',', '.') }} € {{ $option->price_unit === 'day' ? 'al giorno' : 'a noleggio' }}
-                            @endif
-                        </p>
+                        <a class="amr-button" href="{{ route('amd-rent.options.create', [$organization, $kind]) }}">Aggiungi {{ $label }}</a>
                     </div>
-                @empty
-                    <p>Non ci sono ancora configurazioni per questo noleggiatore.</p>
-                @endforelse
-
-                {{ $options->links() }}
-            </section>
+                    @forelse($items as $option)
+                        @php
+                            $state = !$option->published ? 'Bozza' : ($kind === 'service' && !($option->is_available ?? true) ? 'Sospeso' : 'Pubblicata');
+                        @endphp
+                        <div class="amr-option-record">
+                            <div>
+                                <a class="amr-link font-semibold" href="{{ route('amd-rent.options.edit', $option) }}">{{ $option->name }}</a>
+                                <div class="app-muted">
+                                    @if($option->vehicle_id)
+                                        {{ $option->vehicle ? trim($option->vehicle->make.' '.$option->vehicle->model).' — '.$option->vehicle->plate : 'Veicolo non disponibile' }}
+                                    @elseif($option->vehicle_product_id)
+                                        {{ $option->product ? 'Gruppo '.$option->product->name : 'Gruppo non disponibile' }}
+                                    @else
+                                        Tutte le auto del noleggiatore
+                                    @endif
+                                </div>
+                            </div>
+                            <span class="amr-option-cost">
+                                @if($kind === 'standard')
+                                    Inclusa nel noleggio
+                                @elseif($option->price_unit === 'multiplier' && $option->price_multiplier_bps !== null)
+                                    Tariffa auto ×{{ rtrim(rtrim(number_format($option->price_multiplier_bps / \App\Models\AmdRentOption::MULTIPLIER_SCALE, 4, ',', ''), '0'), ',') }}
+                                @elseif(in_array($option->price_unit, ['day', 'rental'], true) && $option->price_cents !== null)
+                                    {{ number_format($option->price_cents / 100, 2, ',', '.') }} € {{ $option->price_unit === 'day' ? 'al giorno' : 'a noleggio' }}
+                                @else
+                                    Prezzo da definire
+                                @endif
+                            </span>
+                            <span class="amr-option-state" data-published="{{ $state === 'Pubblicata' ? 'yes' : 'no' }}">{{ $state }}</span>
+                        </div>
+                    @empty
+                        <p class="amr-option-empty app-muted">Nessuna configurazione per questa voce.</p>
+                    @endforelse
+                    @if($items->hasPages())
+                        {{ $items->links() }}
+                    @endif
+                </section>
+            @endforeach
         @endif
     </div>
 </x-app-layout>

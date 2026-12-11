@@ -4,17 +4,17 @@
     "name": "password-visibility"
   },
   "resources/css/app.css": {
-    "file": "assets/app-DzsnPgkb.css",
+    "file": "assets/app-zoRiUNg6.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
   "resources/css/public-cars.css": {
-    "file": "assets/public-cars-DVtZ59B_.css",
+    "file": "assets/public-cars-BahUurFR.css",
     "src": "resources/css/public-cars.css",
     "isEntry": true
   },
   "resources/css/public-interface.css": {
-    "file": "assets/public-interface-DZ2qUxho.css",
+    "file": "assets/public-interface-D28bnx9i.css",
     "src": "resources/css/public-interface.css",
     "isEntry": true
   },
@@ -28,7 +28,7 @@
     ]
   },
   "resources/js/public-cars.js": {
-    "file": "assets/public-cars-DwxyXD9t.js",
+    "file": "assets/public-cars-DtkzZ3MN.js",
     "name": "public-cars",
     "src": "resources/js/public-cars.js",
     "isEntry": true,

@@ -14,6 +14,19 @@
             </form>
         </section>
 
+        <section class="app-surface rounded border p-4 space-y-3" aria-labelledby="segment-photo-title">
+            <h2 id="segment-photo-title" class="text-lg font-semibold">Foto rappresentativa del segmento</h2>
+            <p class="text-sm">AMD Rent usa questa foto per tutte le auto associate a questo segmento. Il nome del modello è accompagnato da «o similari».</p>
+            @if($product->hasMedia('segment_photo'))<p class="font-semibold">Foto del segmento presente</p>@endif
+            <form method="post" enctype="multipart/form-data" action="{{ route('fleet-products.photo', $product) }}" class="space-y-2">
+                @csrf
+                <label for="segment-photo" class="block">Scegli una foto JPG, PNG o WebP (massimo 5 MB)</label>
+                <input id="segment-photo" type="file" name="segment_photo" accept="image/jpeg,image/png,image/webp" required>
+                <button class="px-4 py-2 rounded border font-semibold">Salva foto del segmento</button>
+                @error('segment_photo')<p role="alert">{{ $message }}</p>@enderror
+            </form>
+        </section>
+
         <section class="app-surface rounded border p-4 space-y-4" aria-labelledby="members-title">
             <h2 id="members-title" class="text-lg font-semibold">Auto associate al segmento</h2>
             <p class="text-sm">Ogni auto conserva il proprio listino, le assegnazioni e le prenotazioni. Rimuovere un’associazione lascia l’auto nella flotta.</p>

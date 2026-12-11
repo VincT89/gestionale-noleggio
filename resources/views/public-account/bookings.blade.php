@@ -4,7 +4,7 @@
 @include('public-account.navigation')@include('public-account.feedback')
 @php $money = fn ($cents) => number_format($cents / 100, 2, ',', '.').' €'; @endphp
 <div class="amd-account-toolbar"><h1>Le tue prenotazioni</h1><form method="get" action="{{ route('public-account.bookings') }}"><div class="amd-field"><label for="period">Mostra</label><select id="period" name="period">@foreach(['all' => 'Tutte le prenotazioni', 'upcoming' => 'In corso e future', 'past' => 'Passate'] as $key => $label)<option value="{{ $key }}" @selected($period === $key)>{{ $label }}</option>@endforeach</select></div><button class="amd-button amd-button-secondary">Filtra</button></form></div>
-<p>Qui trovi le prenotazioni collegate al tuo account e quelle effettuate con l’email verificata {{ $customer->email }}.</p>
+<p>Apri una prenotazione per ritrovare i dettagli del ritiro, i pagamenti e i documenti disponibili. Qui trovi anche le prenotazioni fatte con {{ $customer->email }}.</p>
 <div class="amd-account-list">@forelse($bookings as $booking)
 <article class="amd-account-record"><div><small>Riferimento {{ $booking->reference }}</small><h2>{{ $booking->quote_snapshot['title'] }}</h2><p><strong>{{ $booking->status_label }}</strong></p><p>Ritiro: {{ $booking->pickup_at->format('d/m/Y H:i') }}<br>Riconsegna: {{ $booking->return_at->format('d/m/Y H:i') }}</p><p>{{ $booking->quote_snapshot['location'] }} · {{ $booking->quote_snapshot['city'] }}</p></div>
 <div><dl>

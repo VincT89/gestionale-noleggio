@@ -12,17 +12,9 @@ class PublicVehiclePhoto
     /** @return array{disk: string, path: string, mime_type: string, is_reference: bool}|null */
     public function forVehicle(Vehicle $vehicle): ?array
     {
-        // Real vehicle photos take precedence; a missing first file must not hide later photos.
-        foreach ($vehicle->getMedia('vehicle_photos') as $media) {
-            if (!in_array($media->mime_type, self::MIME_TYPES, true)) {
-                continue;
-            }
-
-            $path = $media->getPathRelativeToRoot();
-            if (Storage::disk($media->disk)->exists($path)) {
-                return ['disk' => $media->disk, 'path' => $path, 'mime_type' => $media->mime_type, 'is_reference' => false];
-            }
-        }
+        $segment = $vehicle->product;
+        if ($segment && $photo = $this->availablePhoto($segment->getMedia('segment_photo'), true)) return $photo;
+        if ($photo = $this->availablePhoto($vehicle->getMedia('vehicle_photos'), false)) return $photo;
 
         $make = $this->normalize($vehicle->make);
         $model = $this->normalize($vehicle->model);
@@ -39,6 +31,18 @@ class PublicVehiclePhoto
             }
         }
 
+        return null;
+    }
+
+    private function availablePhoto(iterable $images, bool $isReference): ?array
+    {
+        foreach ($images as $media) {
+            if (!in_array($media->mime_type, self::MIME_TYPES, true)) continue;
+            $path = $media->getPathRelativeToRoot();
+            if (Storage::disk($media->disk)->exists($path)) {
+                return ['disk' => $media->disk, 'path' => $path, 'mime_type' => $media->mime_type, 'is_reference' => $isReference];
+            }
+        }
         return null;
     }
 

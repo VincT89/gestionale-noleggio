@@ -175,6 +175,13 @@
 
     <br>
 
+    @if($checklist->type === 'pickup' && ($verified = $checklist->driver_verification ?? null))
+        <div class="strip"><strong>Verifica del conducente AMD Rent</strong><br>
+            Targa {{ $verified['plate'] }} · Categoria {{ $verified['category'] }}<br>
+            Neopatentato dichiarato: {{ $verified['declared_novice'] ? 'Sì' : 'No' }} · Neopatentato verificato: {{ $verified['verified_novice'] ? 'Sì' : 'No' }}<br>
+            Documenti e veicolo verificati da {{ $verified['operator_name'] }} (n. {{ $verified['operator_id'] }}) il {{ \Carbon\CarbonImmutable::parse($verified['verified_at'])->format('d/m/Y H:i') }}.
+        </div>
+    @endif
     {{-- DATI BASE --}}
     <h2 class="mb-2">Dati base</h2>
     <table class="mb-6">

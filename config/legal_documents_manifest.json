@@ -145,10 +145,42 @@
           }
         ]
       }
+    },
+    "integrazione": {
+      "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139": {
+        "id": "integrazione",
+        "title": "Condizioni delle prenotazioni online",
+        "sha256": "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139",
+        "renderer": "pdftoppm 26.11.0",
+        "dpi": 180,
+        "pages": [
+          {
+            "number": 1,
+            "path": "legal-documents/integrazione/e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139/page-01.png",
+            "sha256": "11aeb391ed95c68884c95cb0f4a52d17b21b7d235117894aa03688a6bc82c19c",
+            "width": 1489,
+            "height": 2105
+          }
+        ]
+      }
     }
   },
   "booking_versions": {
     "c1ea0627ec890594056f6b47889652314f7af9c432267834bde6abe8ddf0c8a0": [
+      {
+        "id": "amd-rent",
+        "sha256": "3188251a3b61dd601363e34db3b6b98aac26f32de68ea1aebcfb1eac72843b09"
+      },
+      {
+        "id": "allegato-a",
+        "sha256": "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0"
+      }
+    ],
+    "ed9de04100db3d7af14a605d3112fc3c9d8e9fbbe01c0c45e568a06737b1260a": [
+      {
+        "id": "integrazione",
+        "sha256": "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139"
+      },
       {
         "id": "amd-rent",
         "sha256": "3188251a3b61dd601363e34db3b6b98aac26f32de68ea1aebcfb1eac72843b09"

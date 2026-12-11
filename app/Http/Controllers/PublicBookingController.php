@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Rentals\{PublicBookingService, PublicVehicleSearch};
 use App\Http\Requests\{PublicBookingRequest, PublicCarSearchRequest};
 use App\Models\{PublicBooking, VehiclePricelist};
-use App\Services\AmdRent\{BookingOptions, MileageTerms, PublicBookingNavigation};
+use App\Services\AmdRent\{BookingOptions, DriverAgePricing, MileageTerms, PublicBookingNavigation};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -31,7 +31,7 @@ class PublicBookingController extends Controller
         $scope = $this->scope($request, $preview)->whereKey($pricelist);
         abort_unless((clone $scope)->exists(), 404);
         $browseFilters = $request->validated();
-        $period = array_filter($request->safe()->only(['pickup_at', 'return_at', 'place_id', 'driver_age_band']), fn ($value) => $value !== null);
+        $period = array_filter($request->safe()->only(['pickup_at', 'return_at', 'place_id', 'driver_age_band', 'novice_driver']), fn ($value) => $value !== null);
         $filters = $period + $request->safe()->only(['city', 'pickup_group', 'request_delivery', 'delivery_address', 'delivery_place', 'request_custom_return', 'return_address', 'return_place']);
         $customReturn = !empty($filters['request_custom_return']);
         // Both requested points must belong to the same configured service area.
@@ -52,7 +52,7 @@ class PublicBookingController extends Controller
         }
         if (!empty($car['driver_age_required'])) {
             return redirect()->route($prefix.'.show', ['pricelist' => $pricelist] + $browseFilters)
-                ->withErrors(['driver_age_band' => 'Indica l’età del conducente per conoscere il prezzo completo prima di prenotare.']);
+                ->withErrors(['driver_age_band' => 'Scegli la fascia di età al ritiro per conoscere il prezzo completo.']);
         }
 
         // Resolve the actual service point without narrowing the original search links.
@@ -116,7 +116,9 @@ class PublicBookingController extends Controller
         // MySQL reorders JSON object keys in saved delivery proposals. Compare the same
         // fields and types without treating their storage order as a changed period.
         $periodFields = ['pickup_at', 'return_at', 'place_id'];
-        if (isset($intent['period']['driver_age_band'])) $periodFields[] = 'driver_age_band';
+        foreach (['driver_age_band', 'novice_driver'] as $field) {
+            if (isset($intent['period'][$field])) $periodFields[] = $field;
+        }
         $submittedPeriod = array_filter($request->safe()->only($periodFields), fn ($value) => $value !== null);
         $issuedPeriod = $intent['period'] ?? [];
         ksort($submittedPeriod);
@@ -137,7 +139,10 @@ class PublicBookingController extends Controller
             throw ValidationException::withMessages(['accept_conditions' => 'Le condizioni sono state aggiornate. Riapri la prenotazione, leggile e accettale prima di continuare.']);
         }
         $intent['booking_details'] = $request->safe()->only(['booking_customer_type', 'company_name', 'tax_code', 'vat_number',
-            'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'sdi_code', 'pec', 'driver_age_band', 'birthdate']);
+            'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'sdi_code', 'pec', 'driver_age_band', 'birthdate', 'novice_driver', 'special_requests']);
+        if ($request->boolean('accept_driver_declaration')) {
+            $intent['booking_details']['driver_declaration'] = ['version' => \App\Services\AmdRent\DriverAgePricing::CURRENT, 'accepted_at' => now()->toIso8601String()];
+        }
         $intent['booking_details']['driver_age_at_pickup'] = \App\Services\AmdRent\DriverAgePricing::ageAtPickup(
             $request->validated('birthdate'), $request->validated('pickup_at'));
         $intent['booking_details']['privacy'] = ['version' => config('public_privacy.updated_at'),
@@ -179,8 +184,8 @@ class PublicBookingController extends Controller
                     ? 'Torna alla richiesta di consegna per riprovare'
                     : 'Torna alla ricerca per riprovare';
                 return redirect()->to($booking->confirmationUrl(), 303)->with('payment_error', $booking->fresh()->payment_status === 'failed'
-                    ? 'Stripe non ha potuto aprire il pagamento. '.$retry.'; la prenotazione non è confermata.'
-                    : 'Il pagamento non è ancora stato confermato. Riprova da questa pagina; non inviare una seconda prenotazione.');
+                    ? 'Stripe non ha potuto aprire il pagamento. '.$retry.'.'
+                    : 'Il pagamento è in attesa di conferma. Verifica l’esito da questa pagina prima di riprovare.');
             }
             if ($url) return redirect()->away($url, 303);
         }
@@ -190,14 +195,22 @@ class PublicBookingController extends Controller
     public function confirmation(string $reference)
     {
         $booking = PublicBooking::with('rental')->where('reference', $reference)->firstOrFail();
+        $quote = $booking->quote_snapshot;
+        $filters = [];
+        if ($booking->pickup_at->isFuture() && isset(DriverAgePricing::BANDS[$quote['driver_age']['band'] ?? ''])
+            && is_bool($quote['novice_driver'] ?? null)) {
+            $filters = array_filter([
+                'pickup_at' => $booking->pickup_at->format('Y-m-d\TH:i'), 'return_at' => $booking->return_at->format('Y-m-d\TH:i'),
+                'place_id' => $quote['place_id'] ?? null, 'driver_age_band' => $quote['driver_age']['band'],
+                'novice_driver' => (int) $quote['novice_driver'],
+            ], fn ($value) => $value !== null);
+        }
         $deliveryRequest = in_array($booking->payment_status, ['failed', 'expired'], true)
             ? \App\Models\AmdRentEnquiry::where('type', 'delivery')->where('organization_id', $booking->organization_id)
                 ->find($booking->quote_snapshot['delivery_request_id'] ?? null)
             : null;
         return $this->page('public-cars.booking-confirmation', [
-            'booking' => $booking, 'car' => $booking->quote_snapshot, 'deliveryRequest' => $deliveryRequest,
-            'filters' => array_filter(['pickup_at' => $booking->pickup_at->format('Y-m-d\TH:i'), 'return_at' => $booking->return_at->format('Y-m-d\TH:i'),
-                'place_id' => $booking->quote_snapshot['place_id'] ?? null], fn ($value) => $value !== null),
+            'booking' => $booking, 'car' => $quote, 'deliveryRequest' => $deliveryRequest, 'filters' => $filters,
             'preview' => false, 'routePrefix' => 'public-cars',
         ]);
     }

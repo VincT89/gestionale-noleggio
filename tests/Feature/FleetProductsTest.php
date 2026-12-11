@@ -47,7 +47,7 @@ class FleetProductsTest extends PublicCarsTestCase
 
     public function test_renters_cannot_manage_products_even_with_catalog_permissions(): void
     {
-        $this->offer();
+        $this->offer(vehicle: ['vehicle_product_id' => null]);
         $product = VehicleProduct::create(['name' => 'Panda']);
         $this->get(route('fleet-products.index'))->assertRedirect(route('login'));
         $this->actingAs($this->publisher(2, 'renter'));
@@ -56,6 +56,7 @@ class FleetProductsTest extends PublicCarsTestCase
         $this->post(route('fleet-products.store'), ['name' => 'Iniettato'])->assertForbidden();
         $this->put(route('fleet-products.update', $product), ['name' => 'Iniettato'])->assertForbidden();
         $this->post(route('fleet-products.attach', $product), ['vehicle_ids' => [1]])->assertForbidden();
+        $this->post(route('fleet-products.photo', $product))->assertForbidden();
         $this->delete(route('fleet-products.detach', [$product, 1]))->assertForbidden();
         $this->get(route('public-deliveries.index'))->assertOk()->assertDontSee('Segmenti della flotta');
         $this->assertDatabaseCount('vehicle_products', 1);
@@ -72,7 +73,7 @@ class FleetProductsTest extends PublicCarsTestCase
 
     public function test_admin_associates_multiple_existing_cars_without_changing_their_business_data(): void
     {
-        $this->offer(); $this->offer(2);
+        $this->offer(vehicle: ['vehicle_product_id' => null]); $this->offer(2, vehicle: ['vehicle_product_id' => null]);
         $product = VehicleProduct::create(['name' => 'Panda']);
         DB::table('rentals')->insert(['vehicle_id' => 1, 'status' => 'returned', 'planned_pickup_at' => '2026-08-01', 'planned_return_at' => '2026-08-03']);
         DB::table('vehicle_assignments')->insert(['vehicle_id' => 2, 'renter_org_id' => 2, 'start_at' => '2026-08-01', 'end_at' => '2026-08-03']);
@@ -100,7 +101,7 @@ class FleetProductsTest extends PublicCarsTestCase
         $a = VehicleProduct::create(['name' => 'Panda']);
         $b = VehicleProduct::create(['name' => 'Altro prodotto']);
         $this->offer(1, vehicle: ['vehicle_product_id' => $a->id]);
-        $this->offer(2); $this->offer(3, vehicle: ['deleted_at' => now()]);
+        $this->offer(2, vehicle: ['vehicle_product_id' => null]); $this->offer(3, vehicle: ['vehicle_product_id' => null, 'deleted_at' => now()]);
         $this->actingAs($this->publisher());
         foreach ([[1, 2], [2, 999999], [2, 3], [2, 2], []] as $ids) {
             $this->post(route('fleet-products.attach', $b), ['vehicle_ids' => $ids])->assertSessionHasErrors();
@@ -195,7 +196,6 @@ class FleetProductsTest extends PublicCarsTestCase
             $table->string('color')->nullable(); $table->string('notes')->nullable();
             $table->unsignedInteger('mileage_current')->default(0);
             $table->string('cargos_vehicle_type_code')->nullable();
-            foreach (['kasko', 'rca', 'cristalli', 'furto'] as $insurance) $table->integer('insurance_'.$insurance.'_cents')->nullable();
         });
         (require database_path('migrations/2026_01_18_174004_create_cargos_vehicle_types_table.php'))->up();
         DB::table('cargos_vehicle_types')->insert(['code' => 'DEMO', 'label' => 'Tipologia dimostrativa', 'is_active' => true]);

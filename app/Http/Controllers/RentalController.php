@@ -83,6 +83,10 @@ class RentalController extends Controller
         // Transizione di stato
         DB::transaction(function () use ($rental) {
             // ✅ Eliminato "checked_out": se il veicolo esce, è già "in_use"
+            $locked = Rental::lockForUpdate()->findOrFail($rental->id);
+            abort_unless(in_array($locked->status, ['draft', 'checked_out', 'reserved'], true), 409, 'Lo stato del noleggio è cambiato.');
+            $pickup = $locked->checklists()->where('type', 'pickup')->lockForUpdate()->firstOrFail();
+            app(\App\Services\AmdRent\DriverHandover::class)->verify($locked, $pickup);
             $rental->status = 'in_use';
 
             // Se mantieni i timestamp operativi:
@@ -137,6 +141,10 @@ class RentalController extends Controller
         }
 
         DB::transaction(function () use ($rental) {
+            $locked = Rental::lockForUpdate()->findOrFail($rental->id);
+            abort_unless(in_array($locked->status, ['draft', 'checked_out', 'reserved'], true), 409, 'Lo stato del noleggio è cambiato.');
+            $pickup = $locked->checklists()->where('type', 'pickup')->lockForUpdate()->firstOrFail();
+            app(\App\Services\AmdRent\DriverHandover::class)->verify($locked, $pickup);
             $rental->status = 'in_use';
 
             if (empty($rental->actual_pickup_at)) {
@@ -303,7 +311,10 @@ class RentalController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        DB::transaction(function () use ($rental) {
+        $rental = DB::transaction(function () use ($request, $rental) {
+            $rental = Rental::lockForUpdate()->findOrFail($rental->id);
+            abort_unless(in_array($rental->status, ['draft', 'reserved'], true), 409, 'Lo stato del noleggio è cambiato.');
+            $this->recordCancellation($request, $rental, false);
             $rental->forceFill([
                 'status'           => 'cancelled',
 
@@ -315,6 +326,7 @@ class RentalController extends Controller
                 'actual_pickup_at' => null,
                 'actual_return_at' => null,
             ])->save();
+            return $rental;
         });
 
         return response()->json([
@@ -342,7 +354,10 @@ class RentalController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        DB::transaction(function () use ($rental) {
+        $rental = DB::transaction(function () use ($request, $rental) {
+            $rental = Rental::lockForUpdate()->findOrFail($rental->id);
+            abort_unless(in_array($rental->status, ['draft', 'reserved'], true), 409, 'Lo stato del noleggio è cambiato.');
+            $this->recordCancellation($request, $rental, true);
             $rental->forceFill([
                 'status'           => 'cancelled',
 
@@ -354,12 +369,32 @@ class RentalController extends Controller
                 'actual_pickup_at' => null,
                 'actual_return_at' => null,
             ])->save();
+            return $rental;
         });
 
         return response()->json([
             'ok' => true,
             'status' => $rental->status,
         ], Response::HTTP_OK);
+    }
+
+    private function recordCancellation(Request $request, Rental $rental, bool $noShow): void
+    {
+        if ($rental->booking_channel !== 'amd_rent') return;
+        $booking = $rental->publicBooking()->lockForUpdate()->first();
+        if (!\App\Services\AmdRent\DriverHandover::applies($booking)) return;
+        abort_if(in_array($booking->payment_status, ['pending', 'review'], true), 409, 'Verifica prima il pagamento in AMD Rent.');
+        $data = $request->validate([
+            'cancellation_cause' => [$noShow ? 'exclude' : 'required', Rule::in(['customer', 'supplier', 'driver_mismatch', 'other'])],
+            'cancellation_note' => [Rule::requiredIf(!$noShow && $request->input('cancellation_cause') !== 'customer'), 'nullable', 'string', 'max:1000'],
+        ], ['cancellation_cause.required' => 'Indica chi ha richiesto la cancellazione.',
+            'cancellation_note.required' => 'Descrivi il motivo per la verifica di AMD.']);
+        /** Keep the original payment and any refund reported by Stripe as separate facts. */
+        $booking->cancellation_details = [
+            'cause' => $noShow ? 'no_show' : $data['cancellation_cause'], 'note' => $data['cancellation_note'] ?? null,
+            'operator_id' => $request->user()->id, 'recorded_at' => now()->toIso8601String(),
+        ];
+        $booking->save();
     }
 
     /**

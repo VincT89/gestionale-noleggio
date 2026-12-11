@@ -8,7 +8,9 @@
         return is_scalar($input) ? (string) $input : '';
     };
     $money = fn ($cents) => number_format($cents / 100, 2, ',', '.').' €';
-    $baseFilters = array_filter(\Illuminate\Support\Arr::only($filters, ['pickup_at', 'return_at', 'place_id', 'city', 'pickup_group', 'request_delivery', 'delivery_address', 'delivery_place', 'request_custom_return', 'return_address', 'return_place', 'exclude', 'driver_age_band']), fn ($v) => $v !== null && $v !== '');
+    $baseFilters = array_filter(\Illuminate\Support\Arr::only($filters, ['pickup_at', 'return_at', 'place_id', 'city', 'pickup_group', 'request_delivery', 'delivery_address', 'delivery_place', 'request_custom_return', 'return_address', 'return_place', 'exclude', 'driver_age_band', 'novice_driver']), fn ($v) => $v !== null && $v !== '');
+    $hasVehicleFilters = collect(\Illuminate\Support\Arr::only($filters, ['budget', 'segment', 'transmission', 'fuel_type', 'seats', 'q']))
+        ->contains(fn ($filter) => $filter !== null && $filter !== '');
     $customPickup = $value('request_delivery') === '1';
     $destinationValue = $value('destination', $value('pickup_group') ? 'group:'.$value('pickup_group') : ($value('place_id') ?: ($value('city') ? 'city:'.$value('city') : '')));
     $groupLabel = \App\Domain\Rentals\PublicPickupDirectory::groupLabel($value('pickup_group'));
@@ -57,7 +59,6 @@
     @if($deliveryLookupNeeded)
         @include('public-cars.partials.delivery-place-choices')
     @else
-    @if($deliveryPoint)<p class="amd-result-period"><a href="{{ route($routePrefix.'.index', \Illuminate\Support\Arr::except($filters, ['delivery_place', 'page'])) }}#pickup-map">Modifica il punto sulla mappa</a></p>@endif
     <div class="amd-results-layout">
         <aside class="amd-filters" aria-label="Filtri delle auto">
             <details class="amd-filter-disclosure" open data-filter-disclosure>
@@ -76,20 +77,35 @@
             </details>
         </aside>
         <section class="amd-results" aria-labelledby="results-title">
-            <div class="amd-results-heading"><div><h2 id="results-title">{{ $results->total() === 1 ? '1 auto disponibile' : $results->total().' auto disponibili' }}</h2>@if($selectedPlace)<p class="amd-results-place">{{ $selectedPlace->public_label }}@if($selectedPlace->city), {{ $selectedPlace->city }}@endif</p>@elseif($value('city'))<p class="amd-results-place">{{ $value('city') }} — Tutti i punti di ritiro</p>@endif</div>
+            <div class="amd-results-heading">
+                <div>
+                    <h2 id="results-title">{{ match ($results->total()) {
+                        0 => 'Nessuna auto disponibile con questi criteri',
+                        1 => '1 auto disponibile',
+                        default => $results->total().' auto disponibili',
+                    } }}</h2>
+                    @if($selectedPlace)<p class="amd-results-place">{{ $selectedPlace->public_label }}@if($selectedPlace->city), {{ $selectedPlace->city }}@endif</p>
+                    @elseif($value('city'))<p class="amd-results-place">{{ $value('city') }} — Tutti i punti di ritiro</p>@endif
+                    <p class="amd-result-period">Dal {{ \Carbon\CarbonImmutable::parse($filters['pickup_at'])->format('d/m/Y H:i') }} al {{ \Carbon\CarbonImmutable::parse($filters['return_at'])->format('d/m/Y H:i') }}.</p>
+                </div>
+                @if($results->total() > 1)
                 <form method="get" action="{{ route($routePrefix.'.index') }}" class="amd-sort" data-live-search>
                     @foreach($filters as $key => $filterValue) @if(!in_array($key, ['sort','page']) && $filterValue !== null)<input type="hidden" name="{{ $key }}" value="{{ $filterValue }}">@endif @endforeach
                     <label for="sort">Ordina per</label><select id="sort" name="sort"><option value="price_asc" @selected(($filters['sort'] ?? '') !== 'price_desc')>Prezzo crescente</option><option value="price_desc" @selected(($filters['sort'] ?? '') === 'price_desc')>Prezzo decrescente</option></select><button class="amd-button amd-button-secondary" type="submit">Ordina</button>
                 </form>
+                @endif
             </div>
-            <p class="amd-result-period">Dal {{ \Carbon\CarbonImmutable::parse($filters['pickup_at'])->format('d/m/Y H:i') }} al {{ \Carbon\CarbonImmutable::parse($filters['return_at'])->format('d/m/Y H:i') }}. Prezzi per l’intero periodo. Per ogni tipo di veicolo trovi l’auto disponibile al prezzo più basso.</p>
+            @if($results->isNotEmpty())
+                <p class="amd-result-period">Prezzi per l’intero periodo. Per ogni tipo di veicolo trovi l’auto disponibile al prezzo più basso.</p>
+            @endif
             @if($customPickup)<p class="amd-result-period">Ritiro richiesto: <strong>{{ $value('delivery_address') }}</strong>. Consegna e ritiro inclusi nel prezzo. Scegli l’auto, indica dove riconsegnarla e richiedi disponibilità.</p>@endif
+            @if($deliveryPoint)<p class="amd-result-period"><a href="{{ route($routePrefix.'.index', \Illuminate\Support\Arr::except($filters, ['delivery_place', 'page'])) }}#pickup-map">Modifica il punto sulla mappa</a></p>@endif
             <div class="amd-car-grid">
             @forelse($results as $car)
                 <article class="amd-car" aria-labelledby="car-{{ $car['id'] }}">
                     <figure class="amd-car-photo">@if($car['has_photo'])<img src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" loading="lazy" width="360" height="240">@if($car['photo_is_reference'])<figcaption>Immagine indicativa del modello</figcaption>@endif @else<span>Foto non disponibile</span>@endif</figure>
                     <div class="amd-car-info"><h3 id="car-{{ $car['id'] }}">{{ $car['product_name'] ?? $car['title'] }}</h3>
-                        @if($car['product_name'] !== null && $car['product_name'] !== $car['title'])<p>{{ $car['title'] }}</p>@endif
+                        @if($car['product_name'] !== null)<p>{{ $car['title'] }} o similari</p>@endif
                         @if(!empty($car['is_demo']))<p>Auto dimostrativa: prezzi e copertura simulati, prenotazioni disabilitate.</p>@endif
                         <dl class="amd-specs">@if($car['seats'])<div><dt>Posti</dt><dd>{{ $car['seats'] }}</dd></div>@endif @if($car['transmission'])<div><dt>Cambio</dt><dd>{{ $car['transmission'] }}</dd></div>@endif @if($car['fuel'])<div><dt>Alimentazione</dt><dd>{{ $car['fuel'] }}</dd></div>@endif</dl>
                         <div class="amd-car-pickup">
@@ -111,13 +127,22 @@
                     <div class="amd-car-price"><span>Totale per {{ $car['days'] }} {{ $car['days'] === 1 ? 'giorno' : 'giorni' }}</span><strong>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($car)) }}</strong><small>{{ $car['prices_include_vat'] ? 'IVA inclusa' : 'Importo di listino, IVA da verificare' }}</small><small>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($car) / max(1, $car['days'])) }} al giorno in media</small><small>Cauzione separata: {{ $money($car['deposit_cents']) }}</small><small>@if(!empty($car['is_demo'])) Simulazione senza pagamenti @elseif($car['customer_deposit_bps'] === 0) Pagamento al ritiro @else 10% aggiuntivo per prenotazione online; noleggio presso il noleggiatore @endif</small><a class="amd-button" href="{{ route($routePrefix.'.show', ['pricelist' => $car['id']] + $filters) }}">{{ !empty($car['is_demo']) ? 'Esplora questa auto' : 'Scegli questa auto' }}</a></div>
                 </article>
             @empty
-                <div class="amd-empty">
-                    <h3>Nessuna auto disponibile con questi criteri</h3>
-                    <p>Prova altre date o rimuovi i filtri. Puoi anche scegliere un altro luogo di consegna.</p>
-                    @if($customPickup && !empty($filters['request_custom_return']))
-                        <p><a class="amd-button amd-button-secondary" href="{{ route($routePrefix.'.index', \Illuminate\Support\Arr::except($filters, ['request_custom_return', 'return_address', 'return_place', 'place_id', 'city', 'page'])) }}">Cambia luogo di riconsegna</a></p>
+                <div class="amd-results-empty">
+                    @if($results->total() > 0)
+                        <p>Le offerte disponibili sono nelle pagine precedenti.</p>
+                        <a class="amd-button" href="{{ $results->url(1) }}">Torna alla prima pagina</a>
+                    @else
+                        <p>{{ $hasVehicleFilters ? 'Prova a rimuovere i filtri per vedere più auto, oppure cambia il luogo o le date del viaggio.' : 'Prova altre date o un altro luogo di ritiro per trovare un’auto disponibile.' }}</p>
+                        <div class="amd-results-empty-actions">
+                            @if($hasVehicleFilters)
+                                <a class="amd-button" href="{{ route($routePrefix.'.index', $baseFilters) }}">Rimuovi filtri</a>
+                            @endif
+                            <a class="amd-button{{ $hasVehicleFilters ? ' amd-button-secondary' : '' }}" href="#car-search">Modifica luogo o date</a>
+                            @if($customPickup && !empty($filters['request_custom_return']))
+                                <a class="amd-text-link" href="{{ route($routePrefix.'.index', \Illuminate\Support\Arr::except($filters, ['request_custom_return', 'return_address', 'return_place', 'place_id', 'city', 'page'])) }}">Cambia luogo di riconsegna</a>
+                            @endif
+                        </div>
                     @endif
-                    <a class="amd-button amd-button-secondary" href="{{ route($routePrefix.'.index', $baseFilters) }}">Rimuovi filtri</a><a class="amd-empty-edit" href="#car-search">Modifica luogo o date</a>
                 </div>
             @endforelse
             </div>

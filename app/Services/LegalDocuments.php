@@ -9,8 +9,9 @@ use RuntimeException;
 
 class LegalDocuments
 {
-    private const BOOKING_IDS = ['amd-rent', 'allegato-a'];
-    private const CONTRACT_IDS = ['era', 'amd-rent', 'allegato-a'];
+    private const BOOKING_IDS = ['integrazione', 'amd-rent', 'allegato-a'];
+    private const PREVIOUS_BOOKING_IDS = ['amd-rent', 'allegato-a'];
+    private const CONTRACT_IDS = ['era', ...self::BOOKING_IDS];
     private const OFFLINE_CONTRACT_IDS = ['era', 'allegato-a'];
 
     public function bookingSnapshot(DateTimeInterface|string|null $acceptedAt = null): array
@@ -80,8 +81,8 @@ class LegalDocuments
             return [];
         }
         $allowedSequences = match ($context) {
-            'booking' => [self::BOOKING_IDS],
-            'contract' => [self::CONTRACT_IDS, self::OFFLINE_CONTRACT_IDS],
+            'booking' => [self::BOOKING_IDS, self::PREVIOUS_BOOKING_IDS],
+            'contract' => [self::CONTRACT_IDS, ['era', ...self::PREVIOUS_BOOKING_IDS], self::OFFLINE_CONTRACT_IDS],
             default => throw new InvalidArgumentException('Contesto documentale non valido.'),
         };
         if (($snapshot['schema'] ?? null) !== 1 || !is_array($snapshot['documents'] ?? null)

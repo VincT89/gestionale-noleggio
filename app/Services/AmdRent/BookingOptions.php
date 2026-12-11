@@ -53,7 +53,8 @@ class BookingOptions
         return [
             'standard_protection' => [
                 'description' => $standard?->description, 'exclusions' => $standard?->exclusions,
-                'terms_url' => $standard?->terms_url, 'coverage' => $coverage,
+                /** La chiave vuota conserva la firma dei preventivi già aperti senza link specifico. */
+                'terms_url' => null, 'coverage' => $coverage,
             ],
             'extras' => $extras,
         ];
@@ -201,7 +202,7 @@ class BookingOptions
             'exclusions' => $option->exclusions,
             'protection_type' => $option->protection_type,
             'provider' => $option->provider,
-            'terms_url' => $option->terms_url,
+            'terms_url' => null,
             'price_cents' => $option->price_cents,
             'price_unit' => $option->price_unit,
             'total_cents' => (int) $option->price_cents * ($option->price_unit === 'day' ? $car['days'] : 1),

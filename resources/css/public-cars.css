@@ -224,18 +224,19 @@ small { font-size: 13px; line-height: 1.5; }
 .amd-option-panel p { margin: 10px 0 0; }
 .amd-protection-panel { padding: 18px; border-width: 4px; background: var(--amd-paper); }
 .amd-protection-standard { border-color: var(--amd-blue); }
-.amd-protection-plus { border-color: #ad822a; }
+.amd-protection-plus { border-color: #c25c16; }
+.amd-protection-plus .amd-protection-umbrella { filter: hue-rotate(-19deg) saturate(1.7) brightness(1.06); }
 .amd-protection-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-bottom: 16px; }
 .amd-protection-heading-copy { flex: 1 1 120px; min-width: 0; }
 .amd-booking-options .amd-protection-badge { display: inline-block; margin: 0; padding: 6px 12px; border-radius: 3px; font-size: 19px; line-height: 1.3; overflow-wrap: anywhere; }
 .amd-protection-standard .amd-protection-badge { color: #fff; background: var(--amd-blue); }
-.amd-protection-plus .amd-protection-badge { color: #32270f; background: #d7b35c; }
+.amd-protection-plus .amd-protection-badge { color: #351c09; background: #ff6f12; }
 .amd-protection-heading-copy .amd-option-price { margin: 9px 0 0; }
 .amd-protection-artwork { --amd-protection-art-size: 148px; position: relative; display: block; flex: 0 0 var(--amd-protection-art-size); width: var(--amd-protection-art-size); height: var(--amd-protection-art-size); isolation: isolate; }
 .amd-protection-artwork img { position: absolute; display: block; height: auto; max-width: none; }
 .amd-protection-umbrella { z-index: 1; width: 114%; left: -7%; top: 0; }
 .amd-protection-car { z-index: 2; width: 100%; left: 0; top: 47%; }
-.amd-protection-plus .amd-option-choice input { accent-color: #806018; }
+.amd-protection-plus .amd-option-choice input { accent-color: #aa4809; }
 @media (max-width: 600px) {
     .amd-protection-panel { padding: 14px; }
     .amd-protection-artwork { --amd-protection-art-size: 112px; }
@@ -458,12 +459,14 @@ small { font-size: 13px; line-height: 1.5; }
 .amd-info-heading h1 { max-width: 780px; color: #fff; font-size: clamp(32px, 3.5vw, 44px); line-height: 1.15; margin-bottom: 20px; }
 .amd-info-heading p { max-width: 690px; color: #e1eaf4; margin: 0; font-size: 18px; line-height: 1.75; }
 .amd-info-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 40px; align-items: start; padding-top: 48px; padding-bottom: 64px; }
-.amd-info-nav { background: #fff; border: 1px solid var(--amd-border); border-radius: 8px; padding: 24px; }
-.amd-info-nav h2 { margin: 0 0 14px; font-size: 17px; }
+.amd-info-nav, .amd-long-term-layout .amd-information { background: #183b64; border-radius: 10px; }
+.amd-info-nav { color: #fff; padding: 24px; }
+.amd-info-nav h2 { margin: 0 0 14px; color: inherit; font-size: 17px; }
 .amd-info-nav ul { padding: 0; margin: 0; list-style: none; }
-.amd-info-nav li { border-bottom: 1px solid var(--amd-border); }
-.amd-info-nav a { display: block; padding: 13px 0; font-size: 14px; line-height: 1.6; text-decoration: none; }
-.amd-info-nav a:hover { text-decoration: underline; }
+.amd-info-nav li + li { border-top: 1px solid rgb(255 255 255 / 28%); }
+.amd-info-nav a { display: block; padding: 13px 0; color: inherit; font-size: 14px; line-height: 1.6; text-decoration: none; }
+.amd-info-nav a:hover, .amd-info-nav a:focus-visible { text-decoration: underline; }
+.amd-info-nav a:focus-visible { outline-color: #fff; }
 .amd-info-layout .amd-information { max-width: 790px; background: var(--amd-paper); padding: 36px; border: 1px solid var(--amd-border); border-radius: 10px; }
 .amd-information h2[id] { scroll-margin-top: 30px; }
 .amd-info-layout .amd-information h2:first-child { margin-top: 0; }
@@ -556,7 +559,7 @@ small { font-size: 13px; line-height: 1.5; }
 .amd-delivery-feature { background: #fff; border: 1px solid var(--amd-border); border-radius: 10px; }
 .amd-delivery-feature-copy p { color: #405469; }
 .amd-long-term-layout { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 36px; padding-top: 48px; padding-bottom: 64px; align-items: start; }
-.amd-long-term-layout .amd-information { background: #183b64; color: #e1eaf4; padding: 32px; border-radius: 10px; }
+.amd-long-term-layout .amd-information { color: #e1eaf4; padding: 32px; }
 .amd-long-term-layout .amd-information h2, .amd-long-term-layout .amd-information h3 { color: #fff; }
 .amd-long-term-layout .amd-information h2:first-child { margin-top: 0; }
 .amd-long-term-layout .amd-information p:last-child { margin-bottom: 0; }
@@ -654,23 +657,67 @@ small { font-size: 13px; line-height: 1.5; }
 }
 
 /** Explicit areas keep later home-page grid rules from moving the age field or search button. */
-#car-search .amd-search-primary { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.05fr) minmax(128px, .7fr); grid-template-areas: "place pickup return age submit"; gap: 16px; align-items: start; }
+#car-search .amd-search-primary { grid-template-columns: minmax(0, 1.12fr) repeat(2, minmax(0, 1fr)); grid-template-areas: "place pickup return" "age novice submit"; gap: 18px 22px; align-items: end; }
 #car-search .amd-place-field { grid-area: place; }
 #car-search .amd-search-pickup-field { grid-area: pickup; }
 #car-search .amd-search-return-field { grid-area: return; }
 #car-search .amd-search-age-field { grid-area: age; }
-#car-search .amd-search-submit { grid-area: submit; width: 100%; min-width: 0; margin: 28px 0 0; padding-inline: 16px; white-space: nowrap; justify-self: stretch; }
+#car-search .amd-search-submit { grid-area: submit; width: 100%; min-width: 0; margin: 0; padding-inline: 16px; white-space: nowrap; justify-self: stretch; }
 #car-search .amd-search-primary input, #car-search .amd-search-primary select { max-width: 100%; min-inline-size: 0; }
-#car-search .amd-search-guidance { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 12px; color: var(--amd-muted); }
-#car-search .amd-search-guidance small { max-width: 580px; }
+#car-search .amd-search-guidance { margin-top: 12px; color: var(--amd-muted); font-size: 13px; }
 #car-search .amd-search-delivery-choice { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0 0; font-size: 14px; font-weight: 400; line-height: 1.5; cursor: pointer; }
 #car-search .amd-search-delivery-choice input { flex: 0 0 20px; width: 20px; height: 20px; padding: 0; margin: 0; accent-color: var(--amd-action); }
 #car-search .amd-search-delivery-address { max-width: 680px; }
 @media (max-width: 1099px) {
-    #car-search .amd-search-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "place place" "pickup return" "age submit"; }
+    #car-search .amd-search-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "place place" "pickup return" "age novice" "submit submit"; }
 }
 @media (max-width: 600px) {
-    #car-search .amd-search-primary { grid-template-columns: minmax(0, 1fr); grid-template-areas: "place" "pickup" "return" "age" "submit"; gap: 16px; }
+    #car-search .amd-search-primary { grid-template-columns: minmax(0, 1fr); grid-template-areas: "place" "pickup" "return" "age" "novice" "submit"; gap: 16px; }
     #car-search .amd-search-submit { margin-top: 0; }
-    #car-search .amd-search-guidance { display: grid; gap: 8px; }
+}
+
+@media screen {
+    body { background: #ecf1f3; isolation: isolate; }
+    body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(110deg, rgb(246 249 250 / 46%), rgb(245 249 251 / 32%)), url("/images/amd-rent-mountain-road.webp") center / cover no-repeat; }
+}
+#car-search .amd-novice-choice { grid-area: novice; border: 0; padding: 0; margin: 0; min-width: 0; color: var(--amd-blue); }
+#car-search .amd-novice-choice legend { float: none; width: auto; padding: 0; margin: 0 0 7px; color: var(--amd-blue); font: inherit; font-size: 14px; line-height: 1.3; font-weight: 650; }
+.amd-novice-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; border: 1px solid #aebdcb; border-radius: 6px; background: #edf2f6; }
+.amd-novice-buttons label { display: block; position: relative; margin: 0; cursor: pointer; }
+.amd-novice-buttons input { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; opacity: 0; }
+.amd-novice-buttons span { display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 3px; color: #2e4d67; font-size: 15px; font-weight: 650; }
+.amd-novice-buttons label:hover span { background: #dce7f1; }
+.amd-novice-buttons input:checked + span { background: #193e65; color: #fff; }
+.amd-novice-buttons input:focus-visible + span { outline: 3px solid #2f67cb; outline-offset: 2px; }
+@media (min-width: 1100px) { #car-search .amd-search-submit { max-width: 270px; justify-self: end; } }
+.amd-request-note { margin: 20px 0; padding: 16px 20px; border: 1px solid #d6ba88; border-left: 4px solid #a85815; border-radius: 6px; background: #fff8eb; color: #382919; }
+.amd-booking-form .amd-special-requests {
+    margin: 26px 0;
+    padding: clamp(16px, 3vw, 26px);
+    border: 1px solid #dcb271;
+    border-left: 6px solid #b75a0a;
+    border-radius: 10px;
+    background: #fff5e3;
+}
+.amd-booking-form .amd-special-requests h3 { margin: 0 0 14px; color: #173a59; font-size: 1.35rem; line-height: 1.25; }
+.amd-booking-form .amd-special-requests .amd-field { margin: 0; }
+.amd-booking-form .amd-special-requests textarea { display: block; min-height: 92px; resize: vertical; }
+.amd-request-note p { white-space: pre-line; overflow-wrap: anywhere; }
+.amd-contact-cards { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; margin: 18px 0 32px; font-style: normal; }
+.amd-information .amd-contact-cards .amd-contact-card { display: grid; align-content: center; gap: 5px; min-width: 0; padding: 16px 20px; border: 1px solid #bdcddc; border-radius: 10px; background: #f7f9fc; text-decoration: none; color: #16395d; }
+.amd-contact-kind { font-size: 13px; line-height: 1.35; }
+.amd-contact-value { line-height: 1.35; font-size: 17px; overflow-wrap: anywhere; }
+.amd-information .amd-contact-cards .amd-contact-mobile { grid-column: 1 / -1; grid-template-columns: minmax(0,1fr) auto; align-items: center; column-gap: 12px; padding: 20px 24px; background: #193e65; color: #fff; border-color: #193e65; }
+.amd-contact-mobile .amd-contact-value { grid-row: 2; font-size: clamp(20px,3vw,26px); letter-spacing: -.025em; }
+.amd-contact-call { grid-column: 2; grid-row: 1 / 3; padding: 8px 18px; border-radius: 6px; background: #fff; color: #193e65; font-size: 15px; font-weight: 650; }
+.amd-information .amd-contact-cards .amd-contact-card:hover, .amd-contact-card:focus-visible { outline: 2px solid #3c72a2; outline-offset: 2px; }
+.amd-footer .amd-footer-contacts { display: grid; gap: 10px; align-items: start; font-style: normal; margin: 14px 0 0; }
+.amd-footer-contacts .amd-contact-card { display: grid; gap: 2px; width: fit-content; text-decoration: none; }
+.amd-footer-contacts .amd-contact-kind { color: #cfdeed; }
+.amd-footer-contacts .amd-contact-value { font-size: 15px; }
+.amd-footer-contacts .amd-contact-card:hover .amd-contact-value { text-decoration: underline; }
+@media (max-width: 600px) {
+    .amd-contact-cards { grid-template-columns: minmax(0,1fr); gap: 8px; }
+    .amd-information .amd-contact-cards .amd-contact-card { padding: 14px 16px; }
+    .amd-contact-call { padding: 8px 12px; }
 }

@@ -34,7 +34,7 @@ class StripeBookingController extends Controller
                 : 'Torna alla ricerca per riprovare.';
             return redirect()->to($booking->confirmationUrl())->with('payment_error', $booking->fresh()->payment_status === 'failed'
                 ? 'Stripe non ha potuto aprire il pagamento. '.$retry
-                : 'Pagamento non disponibile in questo momento. La prenotazione non risulta confermata; riprova da questa pagina.');
+                : 'Il pagamento è in attesa di verifica. Controlla l’esito da questa pagina prima di riprovare.');
         }
         return redirect()->to($url ?: $booking->confirmationUrl(), 303);
     }

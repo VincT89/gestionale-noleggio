@@ -36,6 +36,19 @@
     {{-- ========== TAB 1: Base ========== --}}
     <section x-show="state.active === 'base'" class="max-w-full">
         <form wire:submit.prevent="saveBase" class="space-y-6">
+            @if($type === 'pickup' && $rental->booking_channel === 'amd_rent' && \App\Services\AmdRent\DriverHandover::applies($rental->publicBooking))
+                <fieldset class="rounded border border-indigo-400 p-4 space-y-2" @disabled($isLocked)>
+                    <legend class="font-semibold">Verifica del conducente AMD Rent</legend>
+                    <p>Dichiarazione in prenotazione: neopatentato <strong>{{ $rental->publicBooking->quote_snapshot['novice_driver'] ? 'Sì' : 'No' }}</strong>. Veicolo effettivo: <strong>{{ $rental->vehicle?->plate }}</strong>.</p>
+                    <p>Verifica identità, patente e abilitazione al veicolo effettivo, anche in caso di sostituzione. Registra l’esito dopo il controllo.</p>
+                    <label class="block"><input type="radio" wire:model="driverCheck" value="yes"> Ho verificato i documenti e il veicolo. Il conducente è neopatentato.</label>
+                    <label class="block"><input type="radio" wire:model="driverCheck" value="no"> Ho verificato i documenti e il veicolo. Il conducente non è neopatentato.</label>
+                    @if($verified = $rental->checklists->firstWhere('type', 'pickup')?->driver_verification)
+                        <p>Verifica registrata da {{ $verified['operator_name'] }} per la targa {{ $verified['plate'] }}. Neopatentato: {{ $verified['verified_novice'] ? 'Sì' : 'No' }}.</p>
+                    @endif
+                    @error('driverCheck')<p role="alert" class="text-red-700">{{ $message }}</p>@enderror
+                </fieldset>
+            @endif
             {{-- Tipo checklist (sola lettura, impostato da query) --}}
             <div>
                 <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">

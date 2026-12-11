@@ -29,60 +29,56 @@ class CurrentDriverAgePolicyTest extends PublicBookingTestCase
         return VehiclePricelist::findOrFail(1);
     }
 
-    public function test_minimum_age_uses_the_explicit_category_and_never_the_product_name(): void
+    public function test_birthdays_at_pickup_define_current_and_historical_tariff_bands(): void
     {
-        $product = VehicleProduct::create(['name' => 'Luxury']);
-        $this->assertNull($product->minimumPublicDriverAge());
-        $product->public_rental_category = 'standard';
-        $this->assertSame(21, $product->minimumPublicDriverAge());
-        $product->name = 'Citycar';
-        $product->public_rental_category = 'luxury';
-        $this->assertSame(24, $product->minimumPublicDriverAge());
-        $product->public_rental_category = 'suv';
-        $this->assertSame(21, $product->minimumPublicDriverAge());
-    }
-
-    public function test_age_is_counted_at_pickup_and_new_bands_start_at_twenty_one(): void
-    {
-        foreach ([['2005-09-11', 20, null], ['2005-09-10', 21, 'age_21'],
-            ['2004-09-10', 22, 'age_22_23'], ['2002-09-11', 23, 'age_22_23'],
-            ['2002-09-10', 24, 'age_24_plus']] as [$birthdate, $age, $band]) {
+        foreach ([['2009-09-11', 16, null], ['2008-09-10', 18, 'age_18_21'], ['2005-09-10', 21, 'age_18_21'],
+            ['2004-09-10', 22, 'age_22_26'], ['2000-09-10', 26, 'age_22_26'], ['1999-09-10', 27, 'age_27_plus']] as [$birthdate, $age, $band]) {
             $this->assertSame($age, DriverAgePricing::ageAtPickup($birthdate, '2026-09-10T10:00'));
             $this->assertSame($band, DriverAgePricing::bandForAge($age));
         }
-        $this->assertSame('18_21', DriverAgePricing::bandForAge(18, true));
-        $this->assertSame('over_21', DriverAgePricing::bandForAge(22, true));
+        $this->assertSame('age_24_plus', DriverAgePricing::bandForAge(24, DriverAgePricing::PREVIOUS));
+        $this->assertSame('18_21', DriverAgePricing::bandForAge(18, DriverAgePricing::LEGACY));
     }
 
-    public function test_luxury_rejects_twenty_one_to_twenty_three_even_when_their_supplement_is_zero(): void
+    public function test_the_declaration_controls_luxury_on_search_detail_and_direct_checkout(): void
     {
         $price = $this->pricelist('luxury');
-        $this->assertSame(24, DriverAgePricing::minAgeForPricelist($price));
-        foreach (['age_21', 'age_22_23'] as $band) {
-            $this->assertSame('age_not_allowed', DriverAgePricing::eligibility($price, $band)['reason']);
+        $this->assertSame('novice_luxury', DriverAgePricing::eligibility($price, true)['reason']);
+        $this->assertFalse(DriverAgePricing::eligibility($price, null)['eligible']);
+        foreach (array_keys(DriverAgePricing::BANDS) as $band) {
+            $novice = $this->period(['driver_age_band' => $band, 'novice_driver' => 1]);
+            $this->get(route('public-cars.index', $novice))->assertOk()->assertViewHas('results', fn ($cars) => $cars->total() === 0);
+            foreach (['public-cars.show', 'public-cars.booking.create'] as $entry) {
+                $this->get(route($entry, ['pricelist' => $price->id] + $novice))->assertOk()->assertViewMissing('checkoutToken')
+                    ->assertSee('La disponibilità è cambiata');
+            }
+            $eligible = $this->period(['driver_age_band' => $band, 'novice_driver' => 0]);
+            $this->get(route('public-cars.booking.create', ['pricelist' => $price->id] + $eligible))->assertOk()->assertViewHas('checkoutToken');
         }
-        $this->assertTrue(DriverAgePricing::eligibility($price, 'age_24_plus')['eligible']);
+        $missing = $this->period();
+        unset($missing['novice_driver']);
+        $this->get(route('public-cars.index', $missing))->assertSessionHasErrors('novice_driver');
     }
 
     public function test_unclassified_segment_has_no_assumed_age_or_booking_eligibility(): void
     {
         $price = $this->pricelist(null);
-        $this->assertSame(['eligible' => false, 'reason' => 'category_missing', 'minimum_age' => null], DriverAgePricing::eligibility($price));
+        $this->assertSame(['eligible' => false, 'reason' => 'category_missing'], DriverAgePricing::eligibility($price));
     }
 
     public function test_legacy_supplements_need_explicit_admin_review_for_new_bookings(): void
     {
         $price = $this->pricelist(supplements: ['over_21' => ['amount_cents' => 999, 'unit' => 'day']]);
         $this->assertTrue(DriverAgePricing::requiresTariffReview($price));
-        $this->assertSame('age_pricing_review', DriverAgePricing::eligibility($price, 'age_24_plus')['reason']);
+        $this->assertSame('age_pricing_review', DriverAgePricing::eligibility($price, false)['reason']);
     }
 
     public function test_only_the_new_confirmed_band_is_charged_and_legacy_rules_remain_untouched(): void
     {
         $settings = ['18_21' => ['amount_cents' => 9000, 'unit' => 'day'],
-            'age_21' => ['amount_cents' => 1250, 'unit' => 'day'], '_public_age_policy' => DriverAgePricing::CURRENT];
+            'age_18_21' => ['amount_cents' => 1250, 'unit' => 'day'], '_public_age_policy' => DriverAgePricing::CURRENT];
         $price = $this->pricelist(supplements: $settings);
-        $car = app(DriverAgePricing::class)->apply(['total_cents' => 10000, 'days' => 3], $price, 'age_21');
+        $car = app(DriverAgePricing::class)->apply(['total_cents' => 10000, 'days' => 3], $price, 'age_18_21', true);
         $this->assertSame(13750, $car['total_cents']);
         $this->assertSame(3750, $car['driver_age']['total_cents']);
         $this->assertSame(10000, $car['vehicle_rental_total_cents']);
@@ -95,7 +91,7 @@ class CurrentDriverAgePolicyTest extends PublicBookingTestCase
         $settings = ['over_21' => ['amount_cents' => 500, 'unit' => 'rental'], '_public_age_policy' => DriverAgePricing::CURRENT];
         $price = $this->pricelist(supplements: $settings);
         $this->assertFalse(DriverAgePricing::requiresTariffReview($price));
-        $car = app(DriverAgePricing::class)->apply(['total_cents' => 10000, 'days' => 3], $price, 'age_24_plus');
+        $car = app(DriverAgePricing::class)->apply(['total_cents' => 10000, 'days' => 3], $price, 'age_27_plus', false);
         $this->assertSame(0, $car['driver_age']['total_cents']);
         $this->assertSame(10000, $car['total_cents']);
     }
@@ -130,19 +126,19 @@ class CurrentDriverAgePolicyTest extends PublicBookingTestCase
         return $validator;
     }
 
-    public function test_birthdate_cannot_claim_an_older_band_or_bypass_the_luxury_minimum(): void
+    public function test_birthdate_checks_tariff_and_allows_luxury_below_twenty_four(): void
     {
         $this->pricelist('luxury');
-        $this->assertTrue($this->ageValidator('2004-01-01', 'age_24_plus')->errors()->has('driver_age_band'));
-        $this->assertTrue($this->ageValidator('2004-01-01', 'age_22_23')->errors()->has('birthdate'));
-        $this->assertFalse($this->ageValidator('2002-09-10', 'age_24_plus')->fails());
+        $this->assertTrue($this->ageValidator('2004-01-01', 'age_27_plus')->errors()->has('driver_age_band'));
+        $this->assertFalse($this->ageValidator('2004-01-01', 'age_22_26')->fails());
+        $this->assertFalse($this->ageValidator('2002-09-10', 'age_22_26')->fails());
     }
 
-    public function test_new_checkout_cannot_inject_a_legacy_age_band_or_book_under_twenty_one(): void
+    public function test_new_checkout_cannot_inject_a_legacy_age_band_or_book_under_eighteen(): void
     {
         $this->pricelist();
         $this->assertTrue($this->ageValidator('2008-09-10', '18_21')->errors()->has('driver_age_band'));
-        $this->assertTrue($this->ageValidator('2005-09-11', 'age_21')->errors()->has('birthdate'));
+        $this->assertTrue($this->ageValidator('2008-09-11', 'age_18_21')->errors()->has('birthdate'));
     }
 
     public function test_only_a_valid_server_checkout_for_a_legacy_delivery_can_use_old_bands(): void
@@ -172,18 +168,18 @@ class CurrentDriverAgePolicyTest extends PublicBookingTestCase
         $this->assertSame('standard', $product->fresh()->public_rental_category);
     }
 
-    public function test_current_delivery_uses_its_agreed_minimum_and_missing_terms_require_verification(): void
+    public function test_previous_delivery_uses_its_agreed_minimum_and_missing_terms_require_verification(): void
     {
         $this->pricelist('luxury');
         $case = AmdRentEnquiry::create(['reference' => 'ETA-CURRENT', 'type' => 'delivery', 'customer_name' => 'Cliente di prova',
             'email' => 'eta@example.test', 'phone' => '+390800000000', 'booking_context' => ['pricelist' => 1,
-                'car' => ['driver_age_policy' => DriverAgePricing::CURRENT, 'minimum_driver_age' => 21]]]);
+                'car' => ['driver_age_policy' => DriverAgePricing::PREVIOUS, 'minimum_driver_age' => 21]]]);
         $this->app['session.store']->put('public_booking_checkouts.age-current-nonce', ['issued' => true]);
         $token = Crypt::encryptString(json_encode(['source' => 'pricelist', 'pricelist' => 1, 'preview' => false,
             'nonce' => 'age-current-nonce', 'delivery_request_id' => $case->id], JSON_THROW_ON_ERROR));
         $this->assertFalse($this->ageValidator('2005-09-10', 'age_21', $token)->fails());
-        $case->update(['booking_context' => ['pricelist' => 1, 'car' => ['driver_age_policy' => DriverAgePricing::CURRENT]]]);
-        $this->assertTrue($this->ageValidator('2005-09-10', 'age_21', $token)->errors()->has('booking'));
+        $case->update(['booking_context' => ['pricelist' => 1, 'car' => ['driver_age_policy' => DriverAgePricing::PREVIOUS]]]);
+        $this->assertTrue($this->ageValidator('2005-09-10', 'age_21', $token)->errors()->has('birthdate'));
     }
 
     public function test_admin_reviews_new_bands_on_a_draft_while_preserving_the_historical_rules(): void
@@ -194,11 +190,11 @@ class CurrentDriverAgePolicyTest extends PublicBookingTestCase
         $this->actingAs($this->publisher());
         Livewire::test(Pricing::class, ['vehicle' => Vehicle::first()])->call('duplicateActiveToDraft')
             ->assertSee('Controlla i supplementi delle nuove fasce')
-            ->set('driver_age_rules.age_21.enabled', true)->set('driver_age_rules.age_21.amount', '12.50')
-            ->set('driver_age_rules.age_21.unit', 'day')->call('saveDraft')->assertHasNoErrors();
+            ->set('driver_age_rules.age_18_21.enabled', true)->set('driver_age_rules.age_18_21.amount', '12.50')
+            ->set('driver_age_rules.age_18_21.unit', 'day')->call('saveDraft')->assertHasNoErrors();
         $rules = VehiclePricelist::where('status', 'draft')->sole()->driver_age_supplements;
         $this->assertSame($legacy['18_21'], $rules['18_21']);
-        $this->assertSame(['amount_cents' => 1250, 'unit' => 'day'], $rules['age_21']);
+        $this->assertSame(['amount_cents' => 1250, 'unit' => 'day'], $rules['age_18_21']);
         $this->assertSame(DriverAgePricing::CURRENT, $rules['_public_age_policy']);
     }
 

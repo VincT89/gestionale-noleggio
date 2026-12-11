@@ -17,10 +17,16 @@ class AmdRentOptionsController extends Controller
         $data = $request->validate(['organization_id' => ['nullable', 'integer', 'min:1']]);
         $organizations = Organization::where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $organization = isset($data['organization_id']) ? $organizations->find($data['organization_id']) : null;
-        $options = $organization ? AmdRentOption::where('organization_id', $organization->id)
-            ->with(['vehicle', 'product'])->orderBy('kind')->orderBy('name')->orderBy('id')->paginate(25)->withQueryString() : null;
+        $optionsByKind = [];
+        if ($organization) {
+            foreach (array_keys(AmdRentOption::KINDS) as $kind) {
+                $optionsByKind[$kind] = AmdRentOption::where('organization_id', $organization->id)->where('kind', $kind)
+                    ->with(['vehicle', 'product'])->orderBy('name')->orderBy('id')
+                    ->paginate(10, ['*'], $kind.'_page')->withQueryString()->fragment('options-'.$kind);
+            }
+        }
 
-        return view('amd-rent.options.index', compact('organizations', 'organization', 'options'));
+        return view('amd-rent.options.index', compact('organizations', 'organization', 'optionsByKind'));
     }
 
     public function create(Request $request, int $organization, string $kind)
@@ -111,7 +117,6 @@ class AmdRentOptionsController extends Controller
             'revision' => [Rule::requiredIf($id !== null), 'integer', 'min:1'],
             'description' => [Rule::requiredIf($isPlus && $published), 'nullable', 'string', 'max:2400'],
             'exclusions' => [Rule::requiredIf($isPlus && $published), 'nullable', 'string', 'max:2400'],
-            'terms_url' => [Rule::requiredIf($policy && $published), 'nullable', 'url:https', 'max:500'],
             'coverage' => ['nullable', 'array:'.implode(',', array_keys(AmdRentOption::COVERAGES))],
             'coverage.*' => ['array:included,franchise,multiplier'],
             'coverage.*.included' => ['nullable', 'boolean'],
@@ -139,7 +144,7 @@ class AmdRentOptionsController extends Controller
 
         $data = $request->validate($rules, [], [
             'scope' => 'destinatari', 'description' => 'descrizione', 'exclusions' => 'esclusioni',
-            'terms_url' => 'link alle condizioni', 'coverage.*.franchise' => 'franchigia',
+            'coverage.*.franchise' => 'franchigia',
             'price_multiplier' => 'moltiplicatore della tariffa', 'coverage.*.multiplier' => 'moltiplicatore della franchigia',
             'price' => 'prezzo', 'price_unit' => 'modalità di prezzo', 'protection_type' => 'tipo di protezione',
             'provider' => 'fornitore della polizza', 'name' => 'nome del servizio',
@@ -181,7 +186,6 @@ class AmdRentOptionsController extends Controller
                 'franchise_multipliers' => $franchiseMultipliers ?: null,
                 'protection_type' => $data['protection_type'] ?? null,
                 'provider' => ($data['protection_type'] ?? null) === 'policy' ? ($data['provider'] ?? null) : null,
-                'terms_url' => $data['terms_url'] ?? null,
                 'price_cents' => isset($data['price']) ? (int) round($data['price'] * 100) : null,
                 'price_multiplier_bps' => isset($data['price_multiplier'])
                     ? (int) round($data['price_multiplier'] * AmdRentOption::MULTIPLIER_SCALE) : null,

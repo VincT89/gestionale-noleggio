@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RENDERER_VERSION = "26.11.0"
 DPI = 180
 SOURCES = [
+    ("integrazione", "Condizioni delle prenotazioni online", "Integrazione_AMD_Rent_prenotazioni_online.pdf", "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139", 1),
     ("amd-rent", "Condizioni generali AMD Rent", "AMD RENT Condiz. generali senza elenco.pdf", "3188251a3b61dd601363e34db3b6b98aac26f32de68ea1aebcfb1eac72843b09", 9),
     ("era", "Condizioni generali ERA", "ERA_Condizioni_Generali_13_articoli.pdf", "926fdd15393ff648633534444aa386d48738d3ecccd2a0b0f6fda079a9edeb19", 3),
     ("allegato-a", "Allegato A — Tariffario", "AMD_RENT_Allegato_A_aggiornato.pdf", "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0", 4),
@@ -66,6 +67,7 @@ def main():
         raise RuntimeError("Reproduction requires pypdf==6.21.4")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", required=True, type=Path)
+    parser.add_argument("--integration", type=Path, help="External PDF of the online booking supplement")
     parser.add_argument("--pdftoppm", default="pdftoppm")
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
@@ -79,7 +81,9 @@ def main():
         if f"pdftoppm version {RENDERER_VERSION}" not in version.stdout + version.stderr:
             raise RuntimeError(f"Reproduction requires pdftoppm {RENDERER_VERSION}")
     for identifier, title, filename, digest, count in SOURCES:
-        source = source_dir / filename
+        source = args.integration.resolve(strict=True) if identifier == "integrazione" and args.integration else source_dir / filename
+        if ROOT in source.resolve().parents:
+            raise RuntimeError("The PDF source must remain outside the project")
         if sha256(source.read_bytes()) != digest:
             raise RuntimeError(f"Unapproved PDF checksum: {filename}")
         if len(PdfReader(source).pages) != count:
@@ -119,7 +123,7 @@ def main():
                     raise RuntimeError("ERA wording differs from the approved source")
             else:
                 clauses_path.write_bytes(clauses)
-    references = [{"id": identifier, "sha256": digest} for identifier, _, _, digest, _ in SOURCES if identifier in ["amd-rent", "allegato-a"]]
+    references = [{"id": identifier, "sha256": digest} for identifier, _, _, digest, _ in SOURCES if identifier in ["integrazione", "amd-rent", "allegato-a"]]
     version_id = sha256(json.dumps(references, separators=(",", ":")).encode("utf-8"))
     if args.verify_only:
         if manifest.get("booking_versions", {}).get(version_id) != references:
@@ -127,7 +131,7 @@ def main():
     else:
         manifest.setdefault("booking_versions", {})[version_id] = references
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print("Verified 3 approved source PDFs and 16 immutable legal page images.")
+    print("Verified 4 source PDFs and 17 immutable legal page images.")
 
 
 if __name__ == "__main__":

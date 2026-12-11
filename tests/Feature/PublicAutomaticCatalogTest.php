@@ -94,7 +94,7 @@ class PublicAutomaticCatalogTest extends PublicBookingTestCase
         $this->assertNotSame((int) $offer->id, (int) $price->id);
         $place = PublicDeliveryLocation::first()->public_pickup_place_id;
         $legacyPeriod = $this->period();
-        unset($legacyPeriod['driver_age_band']);
+        unset($legacyPeriod['driver_age_band'], $legacyPeriod['novice_driver']);
         foreach (['show' => 'show', 'photo' => 'photo', 'booking' => 'booking.create'] as $old => $new) {
             $this->get(route('public-cars.legacy.'.$old, ['offer' => $offer->id, 'driver_age_band' => '18_21'] + $legacyPeriod))
                 ->assertRedirect(route('public-cars.'.$new, ['pricelist' => 41] + $legacyPeriod + ['place_id' => $place]));

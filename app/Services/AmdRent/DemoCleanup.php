@@ -273,6 +273,11 @@ final class DemoCleanup
     {
         $renter = (int) $plan['renter']['id'];
         $types = array_unique([Vehicle::class, (new Vehicle)->getMorphClass()]);
+        /** Segment images uploaded by an operator have no marker proving demo ownership. */
+        if (Media::whereIn('model_type', [VehicleProduct::class, (new VehicleProduct)->getMorphClass()])
+            ->whereIn('model_id', $plan['ids']['vehicle_products'])->exists()) {
+            $plan['errors'][] = 'Foto di segmento presenti: verificare gli allegati prima della pulizia.';
+        }
         $records = Media::query()->where(function ($query) use ($plan, $types, $renter) {
             $query->where(fn ($q) => $q->whereIn('model_type', $types)->whereIn('model_id', $plan['ids']['vehicles']))
                 ->orWhere('custom_properties', 'like', '%'.DemoFleet::marker($renter, 'photo', '').'%');

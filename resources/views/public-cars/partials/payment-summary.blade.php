@@ -15,7 +15,7 @@
     </div>
     <div class="amd-price-payments">
         <div class="amd-price-pay amd-price-now" data-options-online-summary @if(!$online) hidden @endif>
-            <div><b>{{ isset($booking) ? 'Quota online' : ($estimated ? 'Online dopo la conferma' : 'Paghi ora online') }}</b><strong data-options-online>{{ $money($online) }}</strong></div>
+            <div><b>{{ isset($booking) ? 'Quota online' : ($estimated ? 'Online se accetti la proposta' : 'Paghi ora online') }}</b><strong data-options-online>{{ $money($online) }}</strong></div>
             <small>Servizio di prenotazione AMD (10% aggiuntivo)</small>
             @if(isset($booking))
                 <div class="amd-price-paid"><span>Versato online, al netto dei rimborsi</span><b>{{ $money($booking->online_paid_cents - $booking->refunded_cents) }}</b></div>

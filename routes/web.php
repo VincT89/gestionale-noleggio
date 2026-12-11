@@ -74,6 +74,7 @@ Route::middleware([
         Route::post('/', [VehicleProductController::class, 'store'])->name('store');
         Route::get('/{product}', [VehicleProductController::class, 'edit'])->whereNumber('product')->name('edit');
         Route::put('/{product}', [VehicleProductController::class, 'update'])->whereNumber('product')->name('update');
+        Route::post('/{product}/foto', [VehicleProductController::class, 'photo'])->whereNumber('product')->name('photo');
         Route::post('/{product}/auto', [VehicleProductController::class, 'attach'])->whereNumber('product')->name('attach');
         Route::delete('/{product}/auto/{vehicle}', [VehicleProductController::class, 'detach'])
             ->whereNumber('product')->whereNumber('vehicle')->name('detach');
@@ -83,6 +84,8 @@ Route::middleware([
         Route::get('/catalogo-pubblico', fn () => redirect()->route('public-deliveries.index'))->name('public-offers.index');
         Route::get('/catalogo-pubblico/luoghi', [PublicDeliveryLocationController::class, 'index'])->name('public-deliveries.index');
         Route::post('/catalogo-pubblico/luoghi', [PublicDeliveryLocationController::class, 'store'])->name('public-deliveries.store');
+        Route::put('/catalogo-pubblico/luoghi/aree', [PublicDeliveryLocationController::class, 'saveAreas'])->name('public-deliveries.areas');
+        Route::put('/catalogo-pubblico/luoghi/raggio', [PublicDeliveryLocationController::class, 'saveRadius'])->name('public-deliveries.radius');
         Route::put('/catalogo-pubblico/luoghi/{delivery}', [PublicDeliveryLocationController::class, 'update'])->whereNumber('delivery')->name('public-deliveries.update');
     });
     Route::middleware([\App\Http\Middleware\RequireModernEra::class, 'can:vehicle_pricing.update'])->group(function () {

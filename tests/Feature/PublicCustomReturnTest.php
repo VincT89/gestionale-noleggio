@@ -175,7 +175,7 @@ class PublicCustomReturnTest extends PublicBookingTestCase
     public function test_back_to_search_preserves_custom_return_until_a_listed_point_replaces_it(): void
     {
         $form = $this->form($this->filters());
-        $filters = array_intersect_key($form, array_flip(['pickup_at', 'return_at', 'place_id', 'request_delivery', 'delivery_address', 'delivery_place', 'request_custom_return', 'return_address', 'return_place']));
+        $filters = array_intersect_key($form, array_flip(['pickup_at', 'return_at', 'place_id', 'driver_age_band', 'novice_driver', 'request_delivery', 'delivery_address', 'delivery_place', 'request_custom_return', 'return_address', 'return_place']));
         $page = $this->get(route('public-cars.index', $filters))->assertOk()->assertSee(self::RETURN);
         $this->assertArrayNotHasKey('place_id', $page->viewData('filters'));
         $this->assertSame(self::RETURN, $page->viewData('filters')['return_address']);

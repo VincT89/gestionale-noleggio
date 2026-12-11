@@ -31,9 +31,9 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
 
     protected function ageRules(): array
     {
-        return ['age_21' => ['amount_cents' => 1000, 'unit' => 'day'],
-            'age_22_23' => ['amount_cents' => 500, 'unit' => 'rental'],
-            'age_24_plus' => ['amount_cents' => 500, 'unit' => 'rental'], '_public_age_policy' => DriverAgePricing::CURRENT];
+        return ['age_18_21' => ['amount_cents' => 1000, 'unit' => 'day'],
+            'age_22_26' => ['amount_cents' => 500, 'unit' => 'rental'],
+            'age_27_plus' => ['amount_cents' => 500, 'unit' => 'rental'], '_public_age_policy' => DriverAgePricing::CURRENT];
     }
 
     protected function car(array $prices = []): void
@@ -43,7 +43,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
 
     protected function checkout(array $filters = []): \Illuminate\Testing\TestResponse
     {
-        return $this->get(route('public-cars.booking.create', ['pricelist' => 1] + $this->period(array_replace(['driver_age_band' => 'age_24_plus'], $filters))))->assertOk();
+        return $this->get(route('public-cars.booking.create', ['pricelist' => 1] + $this->period(array_replace(['driver_age_band' => 'age_27_plus'], $filters))))->assertOk();
     }
 
     protected function form(\Illuminate\Testing\TestResponse $page, array $changes = []): array
@@ -52,15 +52,15 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
             'checkout_token' => $page->viewData('checkoutToken'), 'first_name' => 'Cliente', 'last_name' => 'Dimostrativo',
             'email' => 'cliente@example.test', 'phone' => '+390800000000', 'accept_summary' => 1,
         ], $changes);
-        if (!array_key_exists('birthdate', $changes) && $form['driver_age_band'] === 'age_21') $form['birthdate'] = '2005-01-01';
-        if (!array_key_exists('birthdate', $changes) && $form['driver_age_band'] === 'age_22_23') $form['birthdate'] = '2003-01-01';
+        if (!array_key_exists('birthdate', $changes) && $form['driver_age_band'] === 'age_18_21') $form['birthdate'] = '2005-01-01';
+        if (!array_key_exists('birthdate', $changes) && $form['driver_age_band'] === 'age_22_26') $form['birthdate'] = '2003-01-01';
         return $form;
     }
 
     public static function invalidBirthdates(): array
     {
         return ['missing' => [null], 'empty' => [''], 'invalid day' => ['2006-02-30'], 'invalid format' => ['10/09/2006'],
-            'future' => ['2026-09-09'], 'under twenty one at pickup' => ['2005-09-11'], 'array' => [['1980-01-01']]];
+            'future' => ['2026-09-09'], 'under eighteen at pickup' => ['2008-09-11'], 'array' => [['1980-01-01']]];
     }
 
     #[DataProvider('invalidBirthdates')]
@@ -78,7 +78,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
     public function test_a_young_driver_cannot_keep_an_older_band_even_when_the_prices_are_identical(): void
     {
         $this->car();
-        $page = $this->checkout(['driver_age_band' => 'age_24_plus']);
+        $page = $this->checkout(['driver_age_band' => 'age_27_plus']);
         $this->post(route('public-cars.booking.store', 1), $this->form($page, ['birthdate' => '2005-01-01']))
             ->assertSessionHasErrors('driver_age_band');
         $this->assertDatabaseCount('public_bookings', 0);
@@ -87,14 +87,14 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
 
     public function test_birthdays_are_counted_at_pickup_for_current_and_historical_age_bands(): void
     {
-        foreach ([['2008-09-10', 18, null], ['2005-09-10', 21, 'age_21'],
-            ['2004-09-11', 21, 'age_21'], ['2004-09-10', 22, 'age_22_23'],
-            ['2002-09-10', 24, 'age_24_plus']] as [$birthdate, $age, $band]) {
+        foreach ([['2008-09-10', 18, 'age_18_21'], ['2005-09-10', 21, 'age_18_21'],
+            ['2004-09-11', 21, 'age_18_21'], ['2004-09-10', 22, 'age_22_26'],
+            ['2002-09-10', 24, 'age_22_26'], ['1999-09-10', 27, 'age_27_plus']] as [$birthdate, $age, $band]) {
             $this->assertSame($age, DriverAgePricing::ageAtPickup($birthdate, '2026-09-10T10:00'));
             $this->assertSame($band, DriverAgePricing::bandForAge($age));
         }
-        $this->assertSame('18_21', DriverAgePricing::bandForAge(18, true));
-        $this->assertSame('over_21', DriverAgePricing::bandForAge(22, true));
+        $this->assertSame('18_21', DriverAgePricing::bandForAge(18, DriverAgePricing::LEGACY));
+        $this->assertSame('over_21', DriverAgePricing::bandForAge(22, DriverAgePricing::LEGACY));
         $this->assertSame(17, DriverAgePricing::ageAtPickup('2008-09-11', '2026-09-10T10:00'));
         $this->assertNull(DriverAgePricing::bandForAge(17));
         $this->assertSame(20, DriverAgePricing::ageAtPickup('2004-02-29', '2025-02-28T23:59'));
@@ -104,7 +104,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
     public function test_a_driver_turning_twenty_one_by_pickup_can_book_and_the_declared_details_are_saved(): void
     {
         $this->car(['driver_age_supplements' => $this->ageRules()]);
-        $page = $this->checkout(['driver_age_band' => 'age_21']);
+        $page = $this->checkout(['driver_age_band' => 'age_18_21']);
         $data = $this->form($page, ['birthdate' => '2005-09-10', 'driver_age_at_pickup' => 99]);
         $this->post(route('public-cars.booking.store', 1), $data)->assertStatus(303);
         $booking = PublicBooking::sole();
@@ -124,11 +124,11 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
     public function test_search_compares_complete_prices_for_the_selected_age_and_budget(): void
     {
         $this->car(['driver_age_supplements' => $this->ageRules()]);
-        $filters = $this->period(['driver_age_band' => 'age_21', 'budget' => 362]);
+        $filters = $this->period(['driver_age_band' => 'age_18_21', 'budget' => 362]);
         $this->get(route('public-cars.index', $filters))->assertOk()->assertViewHas('results', fn ($cars) => $cars->isEmpty());
         $this->get(route('public-cars.index', array_replace($filters, ['budget' => 363])))->assertOk()
             ->assertViewHas('results', fn ($cars) => $cars->first()['total_cents'] === 33000);
-        $older = $this->checkout(['driver_age_band' => 'age_24_plus']);
+        $older = $this->checkout(['driver_age_band' => 'age_27_plus']);
         $this->assertSame(30500, $older->viewData('car')['total_cents']);
         $this->assertSame(500, $older->viewData('car')['driver_age']['total_cents']);
     }
@@ -138,8 +138,8 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         $this->car(['driver_age_supplements' => $this->ageRules()]);
         $this->get(route('public-cars.booking.create', ['pricelist' => 1] + $this->period(['driver_age_band' => null])))->assertRedirect()
             ->assertSessionHasErrors('driver_age_band');
-        $page = $this->checkout(['driver_age_band' => 'age_24_plus']);
-        $this->post(route('public-cars.booking.store', 1), $this->form($page, ['driver_age_band' => 'age_21']))
+        $page = $this->checkout(['driver_age_band' => 'age_27_plus']);
+        $this->post(route('public-cars.booking.store', 1), $this->form($page, ['driver_age_band' => 'age_18_21']))
             ->assertSessionHasErrors('checkout_token');
         $this->assertDatabaseCount('public_bookings', 0);
     }
@@ -147,7 +147,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
     public function test_company_details_privacy_age_and_mileage_are_frozen_with_the_order(): void
     {
         $this->car(['driver_age_supplements' => $this->ageRules(), 'extra_km_cents' => 75, 'deposit_cents' => 60000]);
-        $page = $this->checkout(['driver_age_band' => 'age_21']);
+        $page = $this->checkout(['driver_age_band' => 'age_18_21']);
         $data = $this->form($page, ['booking_customer_type' => 'company', 'company_name' => 'Azienda dimostrativa',
             'vat_number' => '01234567890', 'sdi_code' => 'ABC1234', 'pec' => 'azienda@example.test']);
         $this->post(route('public-cars.booking.store', 1), $data)->assertStatus(303);
@@ -161,7 +161,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         $this->assertSame(75, $snapshot['extra_km_cents']);
         $this->assertSame(60000, $snapshot['deposit_cents']);
         $this->assertSame($details, $snapshot['amd_rent_options']['booking_details']);
-        VehiclePricelist::first()->update(['driver_age_supplements' => ['age_21' => ['amount_cents' => 9999, 'unit' => 'day'], '_public_age_policy' => DriverAgePricing::CURRENT], 'extra_km_cents' => 99]);
+        VehiclePricelist::first()->update(['driver_age_supplements' => ['age_18_21' => ['amount_cents' => 9999, 'unit' => 'day'], '_public_age_policy' => DriverAgePricing::CURRENT], 'extra_km_cents' => 99]);
         $this->get($booking->confirmationUrl())->assertOk()->assertSee('Azienda dimostrativa')->assertSee('330,00 €')->assertSee('0,75 €/km');
     }
 
@@ -193,7 +193,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         AmdRentOption::create(['organization_id' => 1, 'kind' => 'service', 'name' => 'Seggiolino dimostrativo',
             'published' => true, 'is_available' => true, 'price_unit' => 'day', 'price_cents' => 1000]);
         $page = $this->checkout()->assertSee('Seggiolino dimostrativo')->assertDontSee($blocked->name)
-            ->assertSeeInOrder(['AMD Standard', 'Accessori e servizi aggiuntivi', 'Seggiolino dimostrativo', 'Dati di fatturazione']);
+            ->assertSeeInOrder(['AMD Standard', 'Cosa ti serve in viaggio?', 'Seggiolino dimostrativo', 'Dati di fatturazione']);
         $this->post(route('public-cars.booking.store', 1), $this->form($page, ['extras' => [$blocked->id], 'displayed_total_cents' => 30500]))->assertSessionHasErrors('extras');
         $this->assertDatabaseCount('public_bookings', 0);
     }
@@ -206,7 +206,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         $plus = AmdRentOption::create(['organization_id' => 1, 'kind' => 'plus', 'name' => 'AMD Plus', 'published' => true,
             'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800, 'depositable' => true,
             'coverage' => ['kasko' => null], 'franchise_multipliers' => ['kasko' => 15000]]);
-        $page = $this->checkout(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_21'])
+        $page = $this->checkout(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_18_21'])
             ->assertSee('3.000,00 €')->assertSee('1.500,00 €')->assertSee('+88,00 € per il noleggio');
         $car = BookingOptions::withAgreedOptions($page->viewData('car'), $page->viewData('bookingOptions') + ['selected_extras' => $page->viewData('bookingOptions')['extras']]);
         $this->assertSame(19800, $car['total_cents']);
@@ -237,10 +237,10 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         Livewire::test(Pricing::class, ['vehicle' => Vehicle::first()])->call('duplicateActiveToDraft')
             ->call('setMileageMode', 'unlimited')->assertSet('km_included_per_day', null)
             ->call('setMileageMode', '100')->assertSet('km_included_per_day', 100)
-            ->set('driver_age_rules.age_21.enabled', true)->set('driver_age_rules.age_21.amount', '12.50')
-            ->set('driver_age_rules.age_21.unit', 'day')->call('saveDraft')->assertHasNoErrors();
+            ->set('driver_age_rules.age_18_21.enabled', true)->set('driver_age_rules.age_18_21.amount', '12.50')
+            ->set('driver_age_rules.age_18_21.unit', 'day')->call('saveDraft')->assertHasNoErrors();
         $draft = VehiclePricelist::where('status', 'draft')->sole();
-        $this->assertSame(['age_21' => ['amount_cents' => 1250, 'unit' => 'day'], '_public_age_policy' => DriverAgePricing::CURRENT], $draft->driver_age_supplements);
+        $this->assertSame(['age_18_21' => ['amount_cents' => 1250, 'unit' => 'day'], '_public_age_policy' => DriverAgePricing::CURRENT], $draft->driver_age_supplements);
         $this->assertSame(100, $draft->km_included_per_day);
     }
 
@@ -284,7 +284,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         $delivery->update(['custom_delivery_enabled' => true, 'delivery_origin_location_id' => 1, 'delivery_radius_km' => 10, 'custom_delivery_fee_cents' => 3000]);
         $this->startSession();
         $point = app(\App\Services\Geocoding\PlaceSelection::class)->issue([['label' => 'Hotel dimostrativo, Bari', 'lat' => 41.12, 'lng' => 16.86]])[0];
-        $page = $this->checkout(['driver_age_band' => 'age_21', 'place_id' => $delivery->public_pickup_place_id,
+        $page = $this->checkout(['driver_age_band' => 'age_18_21', 'place_id' => $delivery->public_pickup_place_id,
             'request_delivery' => 1, 'delivery_address' => $point['label'], 'delivery_place' => $point['token']]);
         $this->post(route('public-cars.booking.store', 1), $this->form($page))->assertStatus(303);
         $case = \App\Models\AmdRentEnquiry::sole();
@@ -292,7 +292,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         $this->assertSame('2005-01-01', $case->booking_context['car']['booking_details']['birthdate']);
         $this->assertSame(21, $case->booking_context['car']['booking_details']['driver_age_at_pickup']);
         $case->update(['status' => 'quoted', 'delivery_fee_cents' => 4000, 'quote_expires_at' => '2026-09-09', 'revision' => 2]);
-        VehiclePricelist::first()->update(['driver_age_supplements' => ['age_21' => ['amount_cents' => 9000, 'unit' => 'day'], '_public_age_policy' => DriverAgePricing::CURRENT]]);
+        VehiclePricelist::first()->update(['driver_age_supplements' => ['age_18_21' => ['amount_cents' => 9000, 'unit' => 'day'], '_public_age_policy' => DriverAgePricing::CURRENT]]);
         $review = $this->post(\Illuminate\Support\Facades\URL::signedRoute('public-enquiries.accept', ['reference' => $case->reference]), ['accept_quote' => 1])->assertOk();
         $this->assertSame(37000, $review->viewData('car')['total_cents']);
         $this->assertSame(3000, $review->viewData('car')['driver_age']['total_cents']);
@@ -417,7 +417,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         $plus = AmdRentOption::create(['organization_id' => 1, 'kind' => 'plus', 'name' => 'AMD Plus', 'published' => true,
             'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800,
             'coverage' => ['kasko' => 50000]]);
-        $page = $this->checkout(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_21']);
+        $page = $this->checkout(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_18_21']);
         $this->post(route('public-cars.booking.store', 1), $this->form($page, [
             'mileage_formula' => 'libera', 'extras' => [$plus->id], 'displayed_total_cents' => 21300,
         ]))->assertStatus(303);

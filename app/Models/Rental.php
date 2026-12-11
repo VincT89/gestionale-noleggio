@@ -67,6 +67,11 @@ class Rental extends Model implements SpatieHasMedia
     }
     public function creator()          { return $this->belongsTo(User::class, 'created_by'); }
 
+    public function publicBooking(): HasOne
+    {
+        return $this->hasOne(PublicBooking::class);
+    }
+
     public function checklists(): HasMany
     {
         return $this->hasMany(RentalChecklist::class);

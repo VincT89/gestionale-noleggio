@@ -74,12 +74,7 @@
                 <h2>Serve una mano?</h2>
                 <p>Hai già prenotato? Tieni a portata di mano il riferimento della prenotazione.</p>
                 <a href="{{ route('public-site.support') }}">Informazioni e assistenza</a>
-                @if(config('public_cars.contact_email') || config('public_cars.contact_phone'))
-                    <address>
-                        @if(config('public_cars.contact_email'))<a href="mailto:{{ config('public_cars.contact_email') }}">{{ config('public_cars.contact_email') }}</a>@endif
-                        @if(config('public_cars.contact_phone'))<a href="tel:{{ preg_replace('/[^+0-9]/', '', config('public_cars.contact_phone')) }}">{{ config('public_cars.contact_phone') }}</a>@endif
-                    </address>
-                @endif
+                @include('public-cars.partials.support-contacts')
             </div>
         </div>
         <div class="amd-footer-bottom">

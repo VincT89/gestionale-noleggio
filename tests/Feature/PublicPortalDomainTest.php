@@ -42,12 +42,13 @@ class PublicPortalDomainTest extends PublicBookingTestCase
             ->assertSee('AMD Rent')->assertSee('amd-rent-logo-v2.png')
             ->assertSee(self::PUBLIC_URL.'/images/amd-rent-favicon-v1-32.png', false)
             ->assertDontSee('href="'.self::MANAGEMENT_URL.'/login"', false)
-            ->assertDontSee('AMD Mobility')->assertDontSee('amdmobility.it')
+            ->assertDontSee('AMD Mobility')->assertDontSee('href="https://amdmobility.it', false)
+            ->assertSee('mailto:info@amdmobility.it', false)
             ->assertDontSee('Diventa Segnalatore')->assertDontSee('08952480724');
         $this->get(route('public-site.how-it-works'))->assertOk()->assertSee('Prenotare con AMD Rent')
             ->assertSee('già selezionata la Standard da 100 km al giorno')->assertSee('senza limite giornaliero')
             ->assertSee('al giorno oppure fisso per l’intero noleggio')->assertSee('2.600 km mensili');
-        $this->get(route('public-site.support'))->assertOk()->assertSee('recapiti dell’assistenza AMD Rent non sono ancora disponibili');
+        $this->get(route('public-site.support'))->assertOk()->assertSeeInOrder(['tel:+393513478280', 'tel:+390808590091', 'mailto:info@amdmobility.it'], false);
     }
 
     public function test_management_auth_api_and_preview_routes_are_blocked_on_public_domain(): void
@@ -206,7 +207,7 @@ class PublicPortalDomainTest extends PublicBookingTestCase
             $page = $this->get($url)->assertOk()->assertViewIs('public-legal.rental-conditions')
                 ->assertSee('data-legal-document-viewer', false)->assertSee('draggable="false"', false)
                 ->assertDontSee('<iframe', false)->assertDontSee('.pdf');
-            $this->assertSame(13, substr_count($page->getContent(), '<figure class="amd-rental-document-page">'));
+            $this->assertSame(14, substr_count($page->getContent(), '<figure class="amd-rental-document-page">'));
         }
 
         $this->get($currentUrl.'/'.str_repeat('f', 64))->assertNotFound();

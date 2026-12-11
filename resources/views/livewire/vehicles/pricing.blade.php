@@ -252,8 +252,8 @@
                     @if($pricelist && \App\Services\AmdRent\DriverAgePricing::requiresTariffReview($pricelist))
                         <div class="rounded border p-4 mb-4" role="status">
                             <p class="font-semibold">Controlla i supplementi delle nuove fasce prima di pubblicare su AMD Rent.</p>
-                            <p class="text-sm mt-2">Gli importi precedenti non vengono spostati automaticamente. Imposta i costi per 21 anni, 22–23 anni e 24 anni o più; lascia disattivate le fasce senza supplemento.</p>
-                            @foreach(\App\Services\AmdRent\DriverAgePricing::LEGACY_BANDS as $legacyBand => $legacyLabel)
+                            <p class="text-sm mt-2">Gli importi precedenti non vengono spostati automaticamente. Imposta i costi per 18–21 anni, 22–26 anni e 27 anni o più; lascia disattivate le fasce senza supplemento.</p>
+                            @foreach(\App\Services\AmdRent\DriverAgePricing::PREVIOUS_BANDS + \App\Services\AmdRent\DriverAgePricing::LEGACY_BANDS as $legacyBand => $legacyLabel)
                                 @if(isset($pricelist->driver_age_supplements[$legacyBand]))
                                     @php($legacyRule = $pricelist->driver_age_supplements[$legacyBand])
                                     <p class="text-sm mt-1">Importo precedente, {{ $legacyLabel }}: {{ number_format($legacyRule['amount_cents'] / 100, 2, ',', '.') }} € {{ ($legacyRule['unit'] ?? 'rental') === 'day' ? 'al giorno' : 'per noleggio' }}.</p>
@@ -261,7 +261,7 @@
                             @endforeach
                         </div>
                     @endif
-                    @if(!$vehicle->product?->minimumPublicDriverAge())
+                    @if(!isset(\App\Models\VehicleProduct::PUBLIC_RENTAL_CATEGORIES[$vehicle->product?->public_rental_category]))
                         <p class="rounded border p-4 mb-4">Categoria AMD Rent da definire: scegli Standard, SUV oppure Luxury / speciali in <a class="underline" href="{{ route('fleet-products.index') }}">Segmenti della flotta</a> e associa questa auto al segmento corretto.</p>
                     @else
                         <p class="text-sm app-muted mb-4">Categoria AMD Rent: {{ \App\Models\VehicleProduct::PUBLIC_RENTAL_CATEGORIES[$vehicle->product->public_rental_category] }}. Patente da almeno 12 mesi, da verificare prima della consegna.</p>

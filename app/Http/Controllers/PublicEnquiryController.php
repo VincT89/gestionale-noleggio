@@ -92,7 +92,7 @@ class PublicEnquiryController extends Controller
         $context = $case->booking_context;
         $segment = \App\Models\VehicleProduct::find($context['car']['product_id'] ?? null);
         $filters = $context['period'];
-        if (isset(\App\Services\AmdRent\DriverAgePricing::LEGACY_BANDS[$filters['driver_age_band'] ?? ''])) unset($filters['driver_age_band']);
+        if (!isset(\App\Services\AmdRent\DriverAgePricing::BANDS[$filters['driver_age_band'] ?? ''])) unset($filters['driver_age_band']);
         if ($segment) $filters['segment'] = $segment->name;
         $filters['exclude'] = implode(',', array_unique(array_filter([
             ...explode(',', $context['excluded_offers'] ?? ''), (string) $context['pricelist'],

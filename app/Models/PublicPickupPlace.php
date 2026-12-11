@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PublicPickupPlace extends Model
 {
+    public const RADIUS_ORIGIN = 'delivery_origin';
     public const KINDS = ['airport' => 'Aeroporto', 'port' => 'Porto', 'station' => 'Stazione', 'city' => 'Città', 'area' => 'Zona', 'location' => 'Punto di ritiro'];
 
     protected $fillable = ['name', 'city', 'kind', 'address_line', 'country_code', 'identity_key'];
@@ -22,12 +23,14 @@ class PublicPickupPlace extends Model
 
     public function getLabelAttribute(): string
     {
-        return $this->name.($this->city ? ' — '.$this->city : '').' ('.self::KINDS[$this->kind].')';
+        $type = $this->kind === self::RADIUS_ORIGIN ? 'Partenza per consegne' : self::KINDS[$this->kind];
+        return $this->name.($this->city ? ' — '.$this->city : '').' ('.$type.')';
     }
 
     public function getPublicLabelAttribute(): string
     {
         /** Public transport locations remain recognizable; private rental offices reveal no supplier name. */
-        return $this->kind !== 'location' ? $this->label : 'Punto di ritiro'.($this->city ? ' — '.$this->city : '');
+        if (\App\Domain\Rentals\PublicPickupDirectory::standardGroup($this)) return $this->name;
+        return in_array($this->kind, ['location', self::RADIUS_ORIGIN], true) ? 'Punto di ritiro'.($this->city ? ' — '.$this->city : '') : $this->label;
     }
 }

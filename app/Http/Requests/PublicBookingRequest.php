@@ -36,6 +36,8 @@ class PublicBookingRequest extends PublicCarSearchRequest
             'mileage_formula' => ['sometimes', 'required', 'string', 'in:standard,libera'],
             'extras.*' => ['required', 'integer', 'min:1', 'distinct'],
             'displayed_total_cents' => ['nullable', 'integer', 'min:0', 'max:9999999999'],
+            'special_requests' => ['nullable', 'string', 'max:2000'],
+            'accept_driver_declaration' => [$this->agePolicy() === DriverAgePricing::CURRENT ? 'accepted' : 'exclude'],
             'accept_summary' => ['accepted'],
             'accept_privacy' => ['accepted'],
             'driver_age_band' => ['required', \Illuminate\Validation\Rule::in(array_keys($this->driverAgeBands()))],
@@ -60,34 +62,25 @@ class PublicBookingRequest extends PublicCarSearchRequest
         $validator->after(function ($validator) {
             if ($validator->errors()->hasAny(['birthdate', 'pickup_at', 'driver_age_band'])) return;
             $age = DriverAgePricing::ageAtPickup($this->input('birthdate'), $this->input('pickup_at'));
-            $legacy = $this->usesLegacyDriverAge();
-            $band = DriverAgePricing::bandForAge($age, $legacy);
+            $policy = $this->agePolicy();
+            $band = DriverAgePricing::bandForAge($age, $policy);
             if ($band === null) {
-                $validator->errors()->add('birthdate', 'Il conducente deve avere almeno '.($legacy ? 18 : 21).' anni alla data del ritiro.');
+                $validator->errors()->add('birthdate', 'Verifica la data di nascita del conducente al ritiro.');
             } elseif ($band !== $this->input('driver_age_band')) {
-                $validator->errors()->add('driver_age_band', 'La data di nascita indica '.$age.' anni al ritiro: fascia «'.$this->driverAgeBands()[$band].'». Aggiorna la fascia e il preventivo prima di confermare.');
-            } elseif (!$legacy) {
-                $agreed = $this->deliveryAgeQuote();
-                /** A delivery checkout validates the original age requirement, just like its agreed price. */
-                $minimum = $agreed !== null ? ($agreed['minimum_driver_age'] ?? null)
-                    : (($pricelist = \App\Models\VehiclePricelist::find($this->route('pricelist')))
-                        ? DriverAgePricing::minAgeForPricelist($pricelist) : null);
-                if (!in_array($minimum, [21, 24], true)) $validator->errors()->add('booking', 'Questa auto richiede una verifica delle condizioni prima di poter essere prenotata.');
-                elseif ($age < $minimum) $validator->errors()->add('birthdate', 'Per questa auto il conducente deve avere almeno '.$minimum.' anni alla data del ritiro.');
+                $validator->errors()->add('driver_age_band', 'La data di nascita indica una fascia diversa. Controlla il preventivo aggiornato prima di pagare.');
+            } elseif ($policy === DriverAgePricing::PREVIOUS) {
+                $minimum = $this->deliveryAgeQuote()['minimum_driver_age'] ?? null;
+                if (!in_array($minimum, [21, 24], true) || $age < $minimum) {
+                    $validator->errors()->add('birthdate', 'Controlla i requisiti della proposta di consegna già concordata.');
+                }
             }
         });
     }
 
-    protected function driverAgeBands(): array
-    {
-        return $this->usesLegacyDriverAge() ? DriverAgePricing::LEGACY_BANDS : DriverAgePricing::BANDS;
-    }
-
-    private function usesLegacyDriverAge(): bool
+    protected function agePolicy(): string
     {
         $agreed = $this->deliveryAgeQuote();
-
-        return $agreed !== null && ($agreed['driver_age_policy'] ?? DriverAgePricing::LEGACY) !== DriverAgePricing::CURRENT;
+        return $agreed === null ? DriverAgePricing::CURRENT : ($agreed['driver_age_policy'] ?? DriverAgePricing::LEGACY);
     }
 
     private function deliveryAgeQuote(): ?array
@@ -113,6 +106,11 @@ class PublicBookingRequest extends PublicCarSearchRequest
 
         $intent = $this->checkoutIntent();
         $period = $intent['browse_filters'] ?? [];
+        if ($intent && !isset($intent['delivery_request_id']) && $this->validator?->errors()->has('driver_age_band')
+            && !$this->validator->errors()->hasAny(['birthdate', 'pickup_at'])) {
+            $years = DriverAgePricing::ageAtPickup($this->input('birthdate'), $this->input('pickup_at'));
+            if ($band = DriverAgePricing::bandForAge($years)) $period['driver_age_band'] = $band;
+        }
         foreach (['pickup_at', 'return_at'] as $field) {
             $value = $this->input($field);
             if (!isset($period[$field]) && is_string($value) && strlen($value) < 30) $period[$field] = $value;
@@ -173,6 +171,8 @@ class PublicBookingRequest extends PublicCarSearchRequest
             'email.*' => 'Inserisci un indirizzo email valido.',
             'phone.*' => 'Inserisci un numero di telefono valido.',
             'birthdate.*' => 'Inserisci una data di nascita valida, non successiva a oggi.',
+            'accept_driver_declaration.*' => 'Conferma i dati del conducente e della patente.',
+            'special_requests.*' => 'Puoi inserire fino a 2.000 caratteri nelle richieste particolari.',
             'accept_summary.*' => 'Controlla e accetta il riepilogo prima di confermare.',
             'accept_privacy.*' => 'Conferma di aver preso visione dell’informativa privacy.',
             'booking_customer_type.*' => 'Scegli se prenotare come privato oppure come azienda.',

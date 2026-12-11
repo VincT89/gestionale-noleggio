@@ -18,7 +18,7 @@ class PublicBookingService
         $fields = ['id', 'vehicle_id', 'supplier_id', 'title', 'organization', 'location', 'city', 'address', 'description', 'total_cents',
             'days', 'deposit_cents', 'km_per_day', 'extra_km_cents', 'prices_include_vat', 'place_id', 'pickup_location_id',
             'custom_delivery_enabled', 'delivery_request_id', 'delivery_fee_cents', 'commission_bps', 'customer_deposit_bps', 'delivery_commission_bps', 'delivery_address', 'delivery_revision', 'return_address',
-            'customer_payment_policy', 'mileage_policy', 'monthly_km_limit', 'driver_age_policy', 'minimum_driver_age', 'rental_category'];
+            'customer_payment_policy', 'mileage_policy', 'monthly_km_limit', 'driver_age_policy', 'minimum_driver_age', 'rental_category', 'novice_driver'];
         $values = array_intersect_key($car, array_flip($fields));
         // Invalidate checkouts issued before inclusive delivery pricing and the single commission.
         $values['pricing_version'] = 'segments-inclusive-v1';
@@ -66,7 +66,7 @@ class PublicBookingService
             $this->assertQuote($intent, $car);
             /** A previous quote without age pricing records the selected band after its original price is verified. */
             if (!isset($car['driver_age']) && isset($intent['booking_details']['driver_age_band'])) {
-                $car = app(\App\Services\AmdRent\DriverAgePricing::class)->apply($car, $pricelist, $intent['booking_details']['driver_age_band']);
+                $car = app(\App\Services\AmdRent\DriverAgePricing::class)->apply($car, $pricelist, $intent['booking_details']['driver_age_band'], $car['novice_driver'] ?? null);
             }
             if (!$deliveryRequest) {
                 $car = $this->options->apply($car, $intent);

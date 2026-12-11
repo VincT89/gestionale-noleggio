@@ -250,7 +250,7 @@ class PublicGeographicPickupTest extends PublicBookingTestCase
         $this->put(route('public-deliveries.update', $service), array_replace($form, ['delivery_origin_location_id' => 1]))->assertNotFound();
         $this->put(route('public-deliveries.update', $service), array_replace($form, ['delivery_radius_km' => null]))
             ->assertSessionHasErrors('delivery_radius_km');
-        $this->put(route('public-deliveries.update', $service), $form)->assertRedirect(route('public-deliveries.index'))->assertSessionHasNoErrors();
+        $this->put(route('public-deliveries.update', $service), $form)->assertRedirect(route('public-deliveries.index', ['organization_id' => $service->organization_id]))->assertSessionHasNoErrors();
         $this->assertSame('12.50', $service->fresh()->delivery_radius_km);
         Http::assertNothingSent();
     }
@@ -315,5 +315,66 @@ class PublicGeographicPickupTest extends PublicBookingTestCase
         $this->assertSame('41.1250000', Location::findOrFail(2)->lat);
         $this->assertSame('12.50', $service->fresh()->delivery_radius_km);
         Http::assertSentCount(1);
+    }
+
+    public function test_office_radius_can_be_configured_before_any_public_pickup_place_exists(): void
+    {
+        $this->actingAs($this->publisher(2, 'renter'));
+        $this->get(route('public-deliveries.index'))->assertOk()->assertSee('Da dove calcolare il raggio?')
+            ->assertSee('Raggio massimo (km)')->assertSee('Prezzo di consegna e ritiro')->assertSee('Sede del noleggiatore');
+        $this->assertDatabaseCount('public_delivery_locations', 0);
+        Http::fake(['*' => Http::response([$this->responsePlace('Sede artificiale, Bari, Italia', 41.125)])]);
+        $form = ['organization_id' => 2, 'base' => 'office', 'address_line' => 'Via artificiale 10', 'city' => 'Bari',
+            'delivery_radius_km' => '12.50', 'custom_delivery_fee' => '15.00'];
+        $url = route('public-deliveries.radius');
+        $this->put($url, array_replace($form, ['organization_id' => 3]))->assertNotFound();
+        $this->put($url, array_replace($form, ['base' => 'location-3']))->assertSessionHasErrors('base');
+        $this->put($url, array_replace($form, ['delivery_radius_km' => 0]))->assertSessionHasErrors('delivery_radius_km');
+        $choices = $this->put($url, $form)->assertOk()->viewData('choices');
+        $this->assertCount(1, $choices);
+        $this->assertDatabaseCount('public_delivery_locations', 0);
+        $this->put($url, array_replace($form, ['city' => 'Altra città', 'origin_choice' => $choices[0]['token']]))->assertSessionHasErrors('origin_choice');
+        $this->put($url, $form + ['origin_choice' => $choices[0]['token']])->assertRedirect()->assertSessionHasNoErrors();
+        $service = PublicDeliveryLocation::sole();
+        $this->assertTrue($service->custom_delivery_enabled);
+        $this->assertFalse($service->fixed_pickup_enabled);
+        $this->assertSame('12.50', $service->delivery_radius_km);
+        $this->assertSame(1500, $service->custom_delivery_fee_cents);
+        $this->assertSame('41.1250000', $service->origin->lat);
+        $this->put($url, array_replace($form, ['delivery_radius_km' => 7]))->assertSessionHasNoErrors();
+        $this->assertSame('7.00', $service->fresh()->delivery_radius_km);
+        $this->assertDatabaseCount('public_delivery_locations', 1);
+        $this->put($url, ['organization_id' => 2, 'base' => 'office', 'disable' => 1])->assertSessionHasNoErrors();
+        $this->assertFalse($service->fresh()->custom_delivery_enabled);
+        Http::assertSentCount(1);
+    }
+
+    public function test_hotel_search_uses_the_selected_standard_centres_radius_and_price(): void
+    {
+        $this->offer();
+        $this->actingAs($this->publisher())->put(route('public-deliveries.areas'), ['organization_id' => 1, 'save_areas' => 1,
+            'areas' => ['bari-airport', 'bari-port', 'bari-station']])->assertSessionHasNoErrors();
+        $port = PublicDeliveryLocation::whereHas('place', fn ($place) => $place->where('name', 'Bari Porto'))->sole();
+        $key = 'location-'.$port->location_id;
+        $this->get(route('public-deliveries.index', ['organization_id' => 1, 'base' => $key]))->assertOk()
+            ->assertSee('Punti di ritiro standard attivi')->assertSee('Raggio massimo (km)')->assertViewHas('base', fn ($base) => $base['standard'] && $base['label'] === 'Bari Porto');
+        Http::fake(['*' => Http::response([$this->responsePlace('Porto di prova, Bari, Italia', 41.12)])]);
+        $form = ['organization_id' => 1, 'base' => $key, 'delivery_radius_km' => 2, 'custom_delivery_fee' => '8.50'];
+        $first = $this->put(route('public-deliveries.radius'), $form)->assertOk();
+        $this->assertFalse($port->fresh()->custom_delivery_enabled);
+        $this->put(route('public-deliveries.radius'), $form + ['origin_choice' => $first->viewData('choices')[0]['token']])->assertSessionHasNoErrors();
+        $coords = $port->fresh()->origin;
+        $this->assertSame(850, $port->fresh()->custom_delivery_fee_cents);
+        $selection = app(\App\Services\Geocoding\PlaceSelection::class);
+        $hotel = fn ($lat) => $selection->issue([['label' => 'Hotel artificiale, Bari', 'lat' => $lat, 'lng' => (float) $coords->lng]])[0];
+        $search = function ($point) {
+            return $this->get(route('public-cars.index', $this->period(['request_delivery' => 1, 'delivery_place' => $point['token'], 'delivery_address' => $point['label']])));
+        };
+        $search($hotel(41.121))->assertOk()->assertViewHas('results', fn ($rows) => $rows->count() === 1 && $rows->first()['delivery_fee_cents'] === 850);
+        $search($hotel(41.2))->assertOk()->assertViewHas('results', fn ($rows) => $rows->isEmpty());
+        $this->put(route('public-deliveries.areas'), ['organization_id' => 1, 'save_areas' => 1, 'areas' => ['bari-airport']])->assertSessionHasNoErrors();
+        $search($hotel(41.121))->assertViewHas('results', fn ($rows) => $rows->isEmpty());
+        $this->put(route('public-deliveries.radius'), $form)->assertSessionHasErrors('base');
+        $this->assertSame('2.00', $port->fresh()->delivery_radius_km);
     }
 }

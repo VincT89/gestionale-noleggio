@@ -24,7 +24,8 @@ class PublicCarSearchTest extends PublicCarsTestCase
         $pricing = \Mockery::mock(VehiclePricingService::class);
         $pricing->shouldNotReceive('quote');
         $this->app->instance(VehiclePricingService::class, $pricing);
-        $this->get($this->url())->assertOk()->assertViewHas('results', fn ($results) => $results->total() === 0);
+        $this->get($this->url())->assertOk()->assertViewHas('results', fn ($results) => $results->total() === 0)
+            ->assertSee('Nessuna auto disponibile')->assertSee('Modifica luogo o date')->assertDontSee('id="sort"', false);
     }
 
     public function test_initial_form_does_not_claim_availability_without_dates(): void
@@ -120,7 +121,9 @@ class PublicCarSearchTest extends PublicCarsTestCase
         DB::table('vehicle_blocks')->insert(['vehicle_id' => 1, 'status' => 'active', 'start_at' => '2026-09-01', 'end_at' => null]);
         $this->get($this->url(['budget' => '198', 'sort' => 'price_desc', 'page' => 2]))->assertOk()
             ->assertViewHas('results', fn ($r) => $r->total() === 5 && $r->pluck('id')->all() === [3, 2])
-            ->assertSee('Pagina 2 di 2');
+            ->assertSee('Pagina 2 di 2')->assertSee('id="sort"', false);
+        $this->get($this->url(['budget' => '198', 'page' => 3]))->assertOk()->assertSee('Torna alla prima pagina')
+            ->assertDontSee('Nessuna auto disponibile');
     }
 
     public function test_opening_a_result_rechecks_current_availability_and_price(): void
@@ -160,7 +163,7 @@ class PublicCarSearchTest extends PublicCarsTestCase
             'id','is_demo','vehicle_id','title','year','segment','seats','transmission','fuel','organization','location','public_location','city','address',
             'description','has_photo','photo_is_reference','total_cents','days','deposit_cents','km_per_day','extra_km_cents','prices_include_vat',
             'place_id','pickup_location_id','supplier_id','custom_delivery_enabled','delivery_area','product_id','product_name',
-            'driver_age_policy','minimum_driver_age','rental_category','driver_age_required','vehicle_rental_total_cents','driver_age',
+            'driver_age_policy','rental_category','novice_driver','driver_age_required','vehicle_rental_total_cents','driver_age',
             'commission_bps','customer_payment_policy','customer_deposit_bps','mileage_policy','monthly_km_limit',
         ], array_keys($result));
     }

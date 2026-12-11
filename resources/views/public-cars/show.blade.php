@@ -18,17 +18,10 @@
         @endif
     </div>
 @else
-    <div class="amd-page-heading"><h1>{{ $car['title'] }}</h1><p>{{ $customPickup ? 'Ritiro richiesto: '.$filters['delivery_address'] : 'Ritiro: '.$car['city'] }}</p></div>
+    <div class="amd-page-heading"><h1>{{ $car['title'].($car['product_name'] !== null ? ' o similari' : '') }}</h1><p>{{ $customPickup ? 'Ritiro richiesto: '.$filters['delivery_address'] : 'Ritiro: '.$car['city'] }}</p></div>
     @if($errors->any())<div class="amd-errors" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     <div class="amd-detail" @if($demoOptions) data-options-layout @endif>
         <section class="amd-detail-info" aria-label="Dettagli dell’auto">
-            @if(empty($filters['driver_age_band']))
-                <form method="get" action="{{ route($routePrefix.'.show', $car['id']) }}" class="amd-age-choice">
-                    @foreach($filters as $field => $fieldValue) @if($field !== 'driver_age_band' && is_scalar($fieldValue))<input type="hidden" name="{{ $field }}" value="{{ $fieldValue }}">@endif @endforeach
-                    <div class="amd-field"><label for="detail-driver-age">Età del conducente alla data del ritiro</label><select id="detail-driver-age" name="driver_age_band" required><option value="">Scegli la fascia di età</option>@foreach(\App\Services\AmdRent\DriverAgePricing::BANDS as $band => $label)<option value="{{ $band }}">{{ $label }}</option>@endforeach</select></div>
-                    <button class="amd-button amd-button-secondary" type="submit">Mostra il prezzo per questa età</button>
-                </form>
-            @endif
             @if($car['has_photo'])
                 <figure class="amd-detail-figure">
                     <img class="amd-detail-photo" src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" width="720" height="480">
@@ -45,14 +38,14 @@
                 @if($car['seats'])<div><dt>Posti</dt><dd>{{ $car['seats'] }}</dd></div>@endif
                 @if($car['transmission'])<div><dt>Cambio</dt><dd>{{ $car['transmission'] }}</dd></div>@endif
                 @if($car['fuel'])<div><dt>Alimentazione</dt><dd>{{ $car['fuel'] }}</dd></div>@endif
-                @if($car['year'])<div><dt>Anno</dt><dd>{{ $car['year'] }}</dd></div>@endif
             </dl>
-            @if($customPickup)<h2>Ritiro richiesto</h2><p>{{ $filters['delivery_address'] }}</p><p>{{ !empty($car['is_demo']) ? 'Punto selezionato per la simulazione. Nessuna consegna reale viene richiesta.' : 'Consegna e ritiro sono inclusi nel totale. Invia la richiesta completa per confermare la disponibilità.' }}</p>@endif
+            @if($customPickup)<h2>Ritiro richiesto</h2><p>{{ $filters['delivery_address'] }}</p><p>{{ !empty($car['is_demo']) ? 'Punto selezionato per la simulazione. Nessuna consegna reale viene richiesta.' : 'Il totale comprende consegna e ritiro. Invia la richiesta e il noleggiatore verificherà se può raggiungerti.' }}</p>@endif
             @include('public-cars.partials.selected-map-point', ['point' => $car['delivery_destination'] ?? null])
             <h2>{{ $customPickup ? 'Luogo di riconsegna' : 'Luoghi del noleggio' }}</h2>
             @if($customReturn)<p><strong>{{ $filters['return_address'] }}</strong><br>Da confermare dal noleggiatore.</p>
                 @include('public-cars.partials.selected-map-point', ['point' => $returnPoint ?? null, 'pointType' => 'return'])
             @elseif($customPickup && empty($filters['place_id']) && empty($filters['pickup_group']))<p>{{ !empty($car['is_demo']) ? 'La demo permette di esplorare la ricerca senza confermare appuntamenti.' : 'Scegli un punto servito oppure indica un altro luogo nel riepilogo del noleggio.' }}</p>
+            @elseif(!empty($car['standard_pickup_area']))<p><strong>{{ $car['standard_pickup_area'] }}</strong>. Dopo il pagamento il noleggiatore ti contatterà per concordare il punto d’incontro.</p>
             @else<p>@unless($customPickup)Ritiro: @endunless<strong>{{ $car['city'] }}</strong>. I riferimenti della sede e del noleggiatore saranno disponibili dopo l’ordine.</p>@endif
             @unless($customPickup)<p>Riconsegna nello stesso punto di ritiro.</p>@endunless
             @if($car['description'])<h2>Informazioni sull’offerta</h2><p class="amd-description">{{ $car['description'] }}</p>@endif
@@ -114,7 +107,7 @@
             @if(!empty($car['is_demo']))
                 <small>La consegna sulla mappa è gratuita nella simulazione, dove abilitata.</small>
             @elseif($customPickup)
-                <small>Invii prima la richiesta completa. Pagherai soltanto dopo la conferma di disponibilità.</small>
+                <small>Invia la richiesta gratuitamente. Quando ricevi la proposta, scegli se proseguire con la prenotazione.</small>
             @elseif(!$preview)
                 <small>@if($car['customer_deposit_bps'] === 0) Pagamento al ritiro. Nessun addebito online. @else Versi online il 10% aggiuntivo per il servizio di prenotazione. Il noleggio si paga presso il noleggiatore, secondo le condizioni indicate. @endif</small>
             @endif

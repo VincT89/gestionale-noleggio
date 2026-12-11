@@ -14,7 +14,7 @@
             <option value="{{ $category }}" @selected($productValue('public_rental_category') === $category)>{{ $label }}</option>
         @endforeach
     </select>
-    <p id="product-category-help" class="text-sm mt-1">La categoria stabilisce l’età minima del conducente per tutte le auto associate. Selezionala prima di rendere prenotabili queste auto su AMD Rent. Il nome del segmento resta quello scelto sopra.</p>
+    <p id="product-category-help" class="text-sm mt-1">I veicoli Luxury / speciali sono esclusi quando il conducente dichiara di essere neopatentato. Selezionala prima di rendere prenotabili queste auto su AMD Rent. Il nome del segmento resta quello scelto sopra.</p>
     @error('public_rental_category')<p class="text-sm mt-1 text-red-600">Scegli Standard, SUV oppure Luxury / speciali.</p>@enderror
 </div>
 <div><label for="product-description" class="block text-sm font-medium mb-1">Descrizione interna (facoltativa)</label><textarea id="product-description" name="description" rows="3" maxlength="2000" class="app-field w-full rounded border" aria-describedby="description-help">{{ $productValue('description') }}</textarea><p id="description-help" class="text-sm mt-1">Serve a riconoscere quali auto associare al segmento. Sul sito restano visibili le condizioni della singola offerta selezionata.</p></div>

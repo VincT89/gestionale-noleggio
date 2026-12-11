@@ -269,4 +269,104 @@ class PublicPickupDirectoryTest extends PublicBookingTestCase
         $this->actingAs($renter->fresh())->get(route('public-deliveries.index'))->assertForbidden();
         $this->assertDatabaseCount('public_delivery_locations', 0);
     }
+
+    public function test_three_standard_areas_are_saved_together_and_scoped_to_the_selected_renter(): void
+    {
+        $this->offer(1, organization: 2);
+        DB::table('vehicle_assignments')->insert(['vehicle_id' => 1, 'renter_org_id' => 2, 'start_at' => '2026-01-01']);
+        $foreign = $this->landmark(3, 'Sede esterna ad Adelfia', 'location', 'Adelfia');
+        $this->actingAs($this->publisher());
+        $route = route('public-deliveries.areas');
+        $data = ['organization_id' => 2, 'save_areas' => 1];
+        $areas = array_keys(\App\Domain\Rentals\PublicPickupDirectory::BARI_GROUPS);
+        $page = route('public-deliveries.index', ['organization_id' => 2]);
+        $this->get($page)->assertOk()->assertDontSee($foreign->name)->assertDontSee('Luogo già presente')->assertSee('Salva aree servite');
+        $this->put($route, $data + ['areas' => $areas])->assertRedirect($page)->assertSessionHasNoErrors();
+        $count = Location::count();
+        $this->put($route, $data + ['areas' => $areas])->assertSessionHasNoErrors();
+        $this->assertSame($count, Location::count());
+        $this->get($page)->assertViewHas('activeGroups', $areas);
+        foreach ($areas as $area) {
+            $this->get(route('public-cars.index', $this->period(['destination' => 'group:'.$area])))
+                ->assertOk()->assertViewHas('results', fn ($rows) => $rows->pluck('id')->all() === [1]);
+        }
+        $this->put($route, $data + ['areas' => ['bari-port', 'unknown']])->assertSessionHasErrors('areas.1');
+        $this->get($page)->assertViewHas('activeGroups', $areas);
+        $this->put($route, $data + ['areas' => ['bari-port']])->assertSessionHasNoErrors();
+        $this->get($page)->assertViewHas('activeGroups', ['bari-port']);
+        $this->get(route('public-cars.index', $this->period(['destination' => 'group:bari-airport'])))
+            ->assertViewHas('results', fn ($rows) => $rows->isEmpty());
+        $this->put($route, $data)->assertSessionHasNoErrors();
+        $this->get($page)->assertViewHas('activeGroups', []);
+        $this->assertTrue($foreign->deliveries()->sole()->is_active);
+    }
+
+    public function test_renter_cannot_read_or_change_a_different_renters_standard_areas(): void
+    {
+        $this->actingAs($this->publisher(2, 'renter'))->put(route('public-deliveries.areas'), [
+            'organization_id' => 3, 'save_areas' => 1, 'areas' => ['bari-port'],
+        ])->assertNotFound();
+        $this->get(route('public-deliveries.index', ['organization_id' => 3]))->assertNotFound();
+    }
+
+    public function test_new_areas_keep_hotel_coverage_and_use_the_renters_selected_return_area(): void
+    {
+        $this->offer();
+        $legacy = $this->landmark(1, 'Precedente punto di incontro');
+        Location::findOrFail(1)->update(['lat' => 41.12, 'lng' => 16.86]);
+        $service = $legacy->deliveries()->sole();
+        $service->update(['custom_delivery_enabled' => true, 'delivery_origin_location_id' => 1,
+            'delivery_radius_km' => 10, 'custom_delivery_fee_cents' => 2300]);
+        $this->actingAs($this->publisher())->put(route('public-deliveries.areas'), [
+            'organization_id' => 1, 'save_areas' => 1, 'areas' => ['bari-port'],
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue($service->fresh()->custom_delivery_enabled);
+        $this->assertFalse($service->fresh()->fixed_pickup_enabled);
+        $this->assertTrue($service->fresh()->is_active);
+        $this->get(route('public-cars.index', $this->period(['place_id' => $legacy->id])))
+            ->assertViewHas('results', fn ($rows) => $rows->isEmpty());
+        $point = app(\App\Services\Geocoding\PlaceSelection::class)->issue([
+            ['label' => 'Hotel di prova, Bari', 'lat' => 41.12, 'lng' => 16.86],
+        ])[0];
+        $hotel = $this->period(['request_delivery' => 1, 'delivery_address' => $point['label'], 'delivery_place' => $point['token']]);
+        $port = PublicPickupPlace::where('name', 'Bari Porto')->sole();
+        $this->get(route('public-cars.show', ['pricelist' => 1] + $hotel))->assertOk()
+            ->assertViewHas('returnPlaces', fn ($places) => $places->pluck('id')->all() === [$port->id]);
+        $this->get(route('public-cars.booking.create', ['pricelist' => 1, 'pickup_group' => 'bari-port'] + $hotel))
+            ->assertOk()->assertViewHas('car', fn ($car) => $car['place_id'] === $port->id && $car['delivery_fee_cents'] === 2300
+                && (int) $car['delivery_service_id'] === $service->id);
+        $this->put(route('public-deliveries.areas'), ['organization_id' => 1, 'save_areas' => 1])->assertSessionHasNoErrors();
+        $this->get(route('public-cars.index', $hotel))->assertViewHas('results', fn ($rows) => $rows->count() === 1);
+        $this->get(route('public-cars.index', ['pickup_group' => 'bari-port'] + $hotel))->assertViewHas('results', fn ($rows) => $rows->isEmpty());
+    }
+
+    public function test_paid_area_booking_keeps_the_renter_contacts_and_the_agreed_area_after_settings_change(): void
+    {
+        \Illuminate\Support\Facades\Schema::table('organizations', function ($table) {
+            $table->string('email')->nullable();
+            $table->string('phone')->nullable();
+        });
+        DB::table('organizations')->where('id', 1)->update(['email' => 'ufficio@example.test', 'phone' => '+39 000 0000000']);
+        $this->offer();
+        $settings = ['organization_id' => 1, 'save_areas' => 1];
+        $this->actingAs($this->publisher())->put(route('public-deliveries.areas'), $settings + ['areas' => ['bari-station']])->assertSessionHasNoErrors();
+        $page = $this->get(route('public-cars.booking.create', ['pricelist' => 1] + $this->period(['pickup_group' => 'bari-station'])))
+            ->assertOk()->assertSee('Bari Stazione')->assertDontSee('ufficio@example.test');
+        $form = $page->viewData('filters') + $this->bookingDetailsFixture() + [
+            'checkout_token' => $page->viewData('checkoutToken'), 'first_name' => 'Cliente', 'last_name' => 'Prova',
+            'email' => 'cliente@example.test', 'phone' => '0000000000', 'accept_summary' => 1,
+        ];
+        $this->post(route('public-cars.booking.store', 1), $form)->assertStatus(303)->assertSessionHasNoErrors();
+        $booking = \App\Models\PublicBooking::sole();
+        $this->assertSame('Bari Stazione', $booking->quote_snapshot['standard_pickup_area']);
+        $this->assertNull($booking->quote_snapshot['address']);
+        $this->get($booking->confirmationUrl())->assertOk()->assertDontSee('ufficio@example.test');
+        $booking->update(['payment_status' => 'paid', 'online_paid_cents' => $booking->online_due_cents]);
+        $this->put(route('public-deliveries.areas'), $settings)->assertSessionHasNoErrors();
+        $this->get($booking->confirmationUrl())->assertOk()->assertSee('Bari Stazione')
+            ->assertSee('ufficio@example.test')->assertSee('+39 000 0000000')->assertSee('Il noleggiatore ti contatterà');
+        $pdf = view('pdfs.public-booking', ['booking' => $booking, 'car' => $booking->quote_snapshot])->render();
+        $this->assertStringContainsString('Il noleggiatore ti contatterà', $pdf);
+        $this->assertStringContainsString('ufficio@example.test', $pdf);
+    }
 }

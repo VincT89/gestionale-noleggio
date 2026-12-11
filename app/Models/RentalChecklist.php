@@ -55,6 +55,7 @@ class RentalChecklist extends Model implements SpatieHasMedia
         'signed_by_customer'   => 'boolean',
         'signed_by_operator'   => 'boolean',
         'checklist_json'       => 'array',
+        'driver_verification'  => 'array',
 
         // --- Cast nuovi campi ---
         'locked_at'            => 'datetime',   // timestamp blocco

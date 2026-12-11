@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Domain\Rentals\PublicPickupDirectory;
+use App\Domain\Rentals\{DeliveryRadiusSettings, PublicPickupDirectory};
 use App\Models\{Location, Organization, PublicDeliveryLocation, PublicPickupPlace};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Gate};
@@ -20,16 +20,93 @@ class PublicDeliveryLocationController extends Controller
             fn ($q) => $q->whereKey($request->user()->organization_id));
     }
 
-    public function index(Request $request)
+    public function index(Request $request, DeliveryRadiusSettings $radii)
     {
         $organizations = $this->organizations($request)->orderBy('name')->get();
+        $request->validate(['organization_id' => ['nullable', 'integer'], 'base' => ['nullable', 'string', 'max:48']]);
+        $selected = $organizations->firstWhere('id', $request->input('organization_id', $request->user()->organization_id));
+        abort_unless($selected, 404);
+        $deliveries = PublicDeliveryLocation::whereBelongsTo($selected)->with(['place', 'organization', 'origin'])->orderBy('id')->get();
+        $activeGroups = $deliveries->filter(fn ($delivery) => $delivery->is_active && $delivery->fixed_pickup_enabled)
+            ->map(fn ($delivery) => PublicPickupDirectory::groupForPlace($delivery->place))->filter()->unique()->values()->all();
+        $origins = $selected->locations()->orderBy('name')->get();
+        $bases = $radii->bases($selected, $origins, $deliveries);
+        $radiusBaseKeys = $bases->filter(fn ($base) => $base['service'] !== null)
+            ->mapWithKeys(fn ($base, $key) => [$base['service']->id => $key]);
+        $standardLocations = $deliveries->filter(fn ($delivery) => PublicPickupDirectory::standardGroup($delivery->place) !== null)->pluck('location_id');
+        $baseKey = $request->query('base', 'office');
+        abort_unless($bases->has($baseKey), 404);
         return view('public-cars.delivery-locations', [
-            'organizations' => $organizations,
-            'places' => PublicPickupPlace::orderBy('city')->orderBy('name')->get(),
-            'origins' => Location::whereIn('organization_id', $organizations->modelKeys())->orderBy('name')->get(),
-            'deliveries' => PublicDeliveryLocation::whereIn('organization_id', $organizations->modelKeys())
-                ->with(['place', 'organization', 'origin'])->orderBy('organization_id')->orderBy('id')->get(),
+            'organizations' => $organizations, 'selected' => $selected, 'activeGroups' => $activeGroups,
+            'origins' => $origins->whereNotIn('id', $standardLocations), 'bases' => $bases, 'radiusBaseKeys' => $radiusBaseKeys,
+            'baseKey' => $baseKey, 'base' => $bases->get($baseKey),
+            'deliveries' => $deliveries->reject(fn ($delivery) => PublicPickupDirectory::standardGroup($delivery->place) !== null
+                || $delivery->place->kind === PublicPickupPlace::RADIUS_ORIGIN),
         ]);
+    }
+
+    public function saveAreas(Request $request, PublicPickupDirectory $directory)
+    {
+        $organizations = $this->organizations($request);
+        $data = $request->validate([
+            'organization_id' => ['required', 'integer'],
+            'save_areas' => ['accepted'],
+            'areas' => ['sometimes', 'array', 'max:3'],
+            'areas.*' => ['required', 'string', 'distinct', Rule::in(array_keys(PublicPickupDirectory::BARI_GROUPS))],
+        ]);
+        $organization = $organizations->findOrFail($data['organization_id']);
+        $directory->saveStandardAreas($organization, $data['areas'] ?? []);
+        return redirect()->route('public-deliveries.index', ['organization_id' => $organization->id])
+            ->with('status', 'Aree di ritiro salvate per '.$organization->name.'.');
+    }
+
+    public function saveRadius(Request $request, DeliveryRadiusSettings $radii)
+    {
+        $organizations = $this->organizations($request);
+        $disable = $request->boolean('disable');
+        $data = $request->validate([
+            'organization_id' => ['required', 'integer'], 'base' => ['required', 'string', 'max:48'],
+            'disable' => ['sometimes', 'boolean'], 'locate_origin' => ['sometimes', 'boolean'],
+            'address_line' => ['nullable', 'string', 'max:191'], 'city' => ['nullable', 'string', 'max:128'],
+            'delivery_radius_km' => [Rule::excludeIf($disable), 'required', 'numeric', 'min:0.01', 'max:999999.99', 'decimal:0,2'],
+            'custom_delivery_fee' => [Rule::excludeIf($disable), 'required', 'numeric', 'between:0,100000', 'decimal:0,2'],
+            'delivery_area' => ['nullable', 'string', 'max:500'], 'origin_query' => ['nullable', 'string', 'min:3', 'max:500'],
+            'origin_choice' => ['nullable', 'uuid'],
+        ], ['delivery_radius_km.*' => 'Indica un raggio in km maggiore di zero con al massimo due decimali.',
+            'custom_delivery_fee.*' => 'Indica il prezzo complessivo di consegna e ritiro. Inserisci 0 se il servizio è gratuito.']);
+        $organization = $organizations->findOrFail($data['organization_id']);
+        $key = $data['base'];
+        $base = $radii->resolve($organization, $key);
+        $origin = $base['origin'];
+        if (!$disable && !$base['standard']) $radii->fillMissingOfficeAddress($origin, $data);
+        $context = $radii->positionContext($organization, $key, $origin);
+        $selection = app(PlaceSelection::class);
+        $point = null;
+        if (!$disable && !empty($data['origin_choice'])) {
+            $point = $selection->resolve($data['origin_choice'], context: $context);
+            if (!$point) throw ValidationException::withMessages(['origin_choice' => 'La posizione non è più valida per questa partenza. Cercala nuovamente.']);
+        }
+        if (!$disable && ($request->boolean('locate_origin') || (!$point && !$radii->positionIsValid($origin)))) {
+            $query = $data['origin_query'] ?? implode(', ', array_filter([$base['standard'] ? $origin->name : $origin->address_line, $origin->city, $origin->country_code]));
+            return $this->showOriginChoices($context, $query, $origin, $organization, route('public-deliveries.radius'),
+                array_intersect_key($data, array_flip(['organization_id', 'base', 'address_line', 'city', 'delivery_radius_km', 'custom_delivery_fee', 'delivery_area'])));
+        }
+        $radii->save($organization, $key, $data, $point, $context);
+        return redirect()->to(route('public-deliveries.index', ['organization_id' => $organization->id, 'base' => $key]).'#delivery-radius')
+            ->with('status', ($disable ? 'Raggio disattivato' : 'Raggio di consegna salvato').' per '.$base['label'].'.');
+    }
+
+    private function showOriginChoices(string $context, string $query, Location $origin, Organization $organization, string $action, array $fields)
+    {
+        $choices = [];
+        $lookupError = null;
+        try {
+            $choices = app(PlaceSelection::class)->issue(app(NominatimSearch::class)->search($query), $context);
+        } catch (PlaceSearchUnavailable $exception) {
+            $lookupError = $exception->getMessage();
+        }
+        return response()->view('public-cars.delivery-origin', compact('choices', 'lookupError', 'query', 'origin', 'organization', 'action', 'fields'))
+            ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
     }
 
     public function store(Request $request)
@@ -70,23 +147,17 @@ class PublicDeliveryLocationController extends Controller
             if ($group && trim((string) $place->address_line) === '') {
                 throw ValidationException::withMessages(['place_id' => 'Il punto selezionato non ha un indirizzo o punto d’incontro preciso. Aggiungi un punto completo prima di attivare l’area.']);
             }
-            $delivery = PublicDeliveryLocation::where('organization_id', $organization->id)->where('public_pickup_place_id', $place->id)->first();
-            if ($delivery) {
-                $delivery->update(['is_active' => true]);
-                return;
-            }
-            // A real organization-owned location makes the selected point available in ERA contracts too.
-            $location = Location::create(['organization_id' => $organization->id] + $place->only(['name', 'city', 'address_line', 'country_code']));
-            PublicDeliveryLocation::create(['organization_id' => $organization->id, 'public_pickup_place_id' => $place->id,
-                'location_id' => $location->id, 'is_active' => true]);
+            abort_if(PublicPickupDirectory::standardGroup($place) || $place->kind === PublicPickupPlace::RADIUS_ORIGIN, 422, 'Usa le impostazioni del servizio di consegna.');
+            PublicDeliveryLocation::activateAt($organization, $place);
         });
-        return redirect()->route('public-deliveries.index')->with('status', ($group ? PublicPickupDirectory::groupLabel($group).': punto di ritiro attivato.' : 'Luogo di consegna attivato.').' Le auto compariranno soltanto se disponibili per il periodo cercato.');
+        return redirect()->route('public-deliveries.index', ['organization_id' => $organization->id])->with('status', 'Luogo di consegna attivato.');
     }
 
     public function update(Request $request, int $delivery)
     {
         $organizations = $this->organizations($request);
         $model = PublicDeliveryLocation::whereIn('organization_id', $organizations->select('id'))->findOrFail($delivery);
+        abort_if(PublicPickupDirectory::standardGroup($model->place) || $model->place->kind === PublicPickupPlace::RADIUS_ORIGIN, 422, 'Usa le impostazioni del servizio di consegna.');
         $data = $request->validate([
             'is_active' => ['required', 'boolean'], 'custom_delivery_enabled' => ['sometimes', 'boolean'],
             'place_kind' => ['sometimes', 'required', Rule::in(array_keys(PublicPickupPlace::KINDS))],
@@ -106,17 +177,8 @@ class PublicDeliveryLocationController extends Controller
         if ($request->boolean('locate_origin')) {
             if (!$origin) throw ValidationException::withMessages(['delivery_origin_location_id' => 'Scegli prima la sede di partenza.']);
             $query = $data['origin_query'] ?? implode(', ', array_filter([$origin->address_line, $origin->city, $origin->country_code]));
-            $choices = []; $lookupError = null;
-            try {
-                $choices = app(PlaceSelection::class)->issue(app(NominatimSearch::class)->search($query), $context);
-            } catch (PlaceSearchUnavailable $exception) {
-                $lookupError = $exception->getMessage();
-            }
-            return response()->view('public-cars.delivery-origin', [
-                'delivery' => $model->load(['place', 'organization']), 'origin' => $origin, 'query' => $query,
-                'choices' => $choices, 'lookupError' => $lookupError,
-                'fields' => array_intersect_key($data, array_flip(['is_active', 'custom_delivery_enabled', 'delivery_area', 'delivery_origin_location_id', 'delivery_radius_km', 'custom_delivery_fee'])),
-            ])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+            return $this->showOriginChoices($context, $query, $origin, $model->organization, route('public-deliveries.update', $model),
+                array_intersect_key($data, array_flip(['is_active', 'custom_delivery_enabled', 'delivery_area', 'delivery_origin_location_id', 'delivery_radius_km', 'custom_delivery_fee'])));
         }
         $point = empty($data['origin_choice']) ? null : app(PlaceSelection::class)->resolve($data['origin_choice'], context: $context);
         if (!empty($data['origin_choice']) && !$point) {
@@ -142,7 +204,7 @@ class PublicDeliveryLocationController extends Controller
             }
             if ($coverage) $model->update($coverage);
         });
-        return redirect()->route('public-deliveries.index')->with('status', array_key_exists('place_kind', $data)
+        return redirect()->route('public-deliveries.index', ['organization_id' => $model->organization_id])->with('status', array_key_exists('place_kind', $data)
             ? 'Classificazione del luogo aggiornata.'
             : (array_key_exists('custom_delivery_enabled', $data)
             ? 'Servizio di consegna aggiornato.'

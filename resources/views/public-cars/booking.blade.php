@@ -1,5 +1,4 @@
 @extends('layouts.public-cars')
-@section('title', 'Prenota la tua auto')
 @section('content')
 @php
     $accountContact = auth('public_customer')->user();
@@ -24,7 +23,21 @@
 @else
     <a class="amd-back" href="{{ route($routePrefix.'.show', ['pricelist' => $car['id']] + $browseFilters) }}">Torna all’auto</a>
 @endif
-<div class="amd-page-heading"><h1>{{ $fixedDelivery ? 'Richiedi disponibilità' : 'Prenota la tua auto' }}</h1><p>{{ $fixedDelivery ? 'Controlla auto, luoghi e date e inserisci i tuoi recapiti. Il noleggiatore confermerà auto e appuntamenti prima del pagamento.' : 'Controlla le condizioni del noleggio e inserisci i tuoi dati. Trovi gli importi e le scadenze nel riepilogo.' }}</p></div>
+@section('title', $fixedDelivery ? 'Richiedi la consegna dell’auto' : 'Prenota la tua auto')
+<div class="amd-page-heading">
+    <h1>{{ $fixedDelivery ? 'Ricevi l’auto dove ti serve' : 'Prenota la tua auto' }}</h1>
+    <p>
+        @if($fixedDelivery)
+            Controlla l’indirizzo scelto e invia la richiesta senza pagare. Quando il noleggiatore ti propone prezzo e appuntamenti, decidi se prenotare.
+        @elseif($needsOnlinePayment && $currentTerms)
+            Scegli come viaggiare e aggiungi i tuoi recapiti. Online paghi il servizio di prenotazione AMD del 10%. Nel riepilogo trovi anche la parte da pagare al noleggiatore.
+        @elseif($needsOnlinePayment)
+            Scegli le opzioni per il tuo viaggio. Prima di pagare puoi controllare la quota online e il saldo al ritiro.
+        @else
+            Personalizza il tuo noleggio e indica chi guiderà. Nel riepilogo trovi il prezzo e le condizioni per il ritiro.
+        @endif
+    </p>
+</div>
 <div class="amd-detail amd-booking-layout">
     <aside class="amd-quote" aria-labelledby="booking-summary-title">@include('public-cars.partials.booking-summary', ['car' => $checkoutQuote])</aside>
     <form method="post" action="{{ route($routePrefix.'.booking.store', $car['id']) }}" class="amd-detail-info amd-booking-form" data-booking-form aria-label="Dati per la prenotazione"
@@ -33,7 +46,7 @@
         <input type="hidden" name="checkout_token" value="{{ $checkoutToken }}">
         @if($currentTerms)<input type="hidden" name="legal_documents_version" value="{{ $legalVersion }}">@endif
         <input type="hidden" name="displayed_total_cents" value="{{ $checkoutQuote['total_cents'] }}">
-        @foreach(\Illuminate\Support\Arr::only($filters, ['pickup_at', 'return_at', 'place_id', 'delivery_place', 'return_place']) as $field => $fieldValue)<input type="hidden" name="{{ $field }}" value="{{ $fieldValue }}">@endforeach
+        @foreach(\Illuminate\Support\Arr::only($filters, ['pickup_at', 'return_at', 'place_id', 'delivery_place', 'return_place', 'novice_driver']) as $field => $fieldValue)<input type="hidden" name="{{ $field }}" value="{{ $fieldValue }}">@endforeach
         @if($customReturn && empty($car['delivery_request_id']))<input type="hidden" name="request_custom_return" value="1">@endif
         @if($errors->any())<div class="amd-errors" role="alert" tabindex="-1" data-booking-errors><strong>Controlla i dati prima di confermare.</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
         @if(isset($bookingOptions))
@@ -50,7 +63,7 @@
             @include('public-cars.partials.agreed-options', ['terms' => $car])
         @endif
         <h2>Dati del conducente</h2>
-        <p>Non serve creare un account. I recapiti saranno disponibili al noleggiatore che gestirà la prenotazione. @if(!$accountContact)<a href="{{ $loginUrl ?? route('public-account.login') }}">Accedi</a> per usare i dati del tuo profilo.@endif</p>
+        <p>Inserisci i dati di chi guiderà e i recapiti per organizzare il ritiro. @if(!$accountContact)Puoi continuare come ospite oppure <a href="{{ $loginUrl ?? route('public-account.login') }}">accedere con il tuo profilo</a>.@endif</p>
         <div class="amd-booking-fields">
             @foreach(['first_name' => ['Nome', 'given-name', 'text', 90], 'last_name' => ['Cognome', 'family-name', 'text', 90], 'email' => ['Email', 'email', 'email', 191], 'phone' => ['Telefono', 'tel', 'tel', 32]] as $field => [$label, $autocomplete, $type, $max])
             <div class="amd-field"><label for="booking-{{ $field }}">{{ $label }}</label><input id="booking-{{ $field }}" name="{{ $field }}" type="{{ $type }}" autocomplete="{{ $autocomplete }}" maxlength="{{ $max }}" value="{{ $inputValue($field) }}" required @if($errors->has($field)) aria-invalid="true" aria-describedby="error-{{ $field }}" @endif>@error($field)<small id="error-{{ $field }}" class="amd-field-error">{{ $message }}</small>@enderror</div>
@@ -73,11 +86,26 @@
         </fieldset>
         @elseif($canChoosePickup)
         <fieldset class="amd-delivery-request">
-            <legend>Preferisci ricevere l’auto altrove?</legend>
-            <p>Scegli il punto sulla mappa. Ti mostriamo le auto che raggiungono l’indirizzo e il prezzo aggiornato, prima di continuare.</p>
+            <legend>Vuoi ricevere l’auto in hotel o a un altro indirizzo?</legend>
+            <p>Indica il tuo indirizzo sulla mappa per vedere le auto disponibili in zona e il prezzo con la consegna.</p>
             <button type="button" class="amd-button amd-button-secondary" data-booking-pickup-open aria-haspopup="dialog" aria-controls="booking-pickup-dialog" hidden>Scegli il ritiro sulla mappa</button>
-            <noscript><p>Attiva JavaScript per scegliere un punto sulla mappa, oppure <a href="{{ route($routePrefix.'.index', \Illuminate\Support\Arr::only($filters, ['pickup_at', 'return_at']) + ['request_delivery' => 1]) }}">cerca un indirizzo personalizzato</a>.</p></noscript>
+            <noscript><p>Attiva JavaScript per scegliere un punto sulla mappa, oppure <a href="{{ route($routePrefix.'.index', \Illuminate\Support\Arr::only($filters, ['pickup_at', 'return_at', 'driver_age_band', 'novice_driver']) + ['request_delivery' => 1]) }}">cerca un indirizzo personalizzato</a>.</p></noscript>
         </fieldset>
+        @endif
+        <section class="amd-special-requests" aria-labelledby="special-requests-title">
+            <h3 id="special-requests-title">Hai richieste particolari?</h3>
+            <div class="amd-field">
+                <label for="special-requests">Note per il noleggiatore (facoltative)</label>
+                <textarea id="special-requests" name="special_requests" rows="3" maxlength="2000"
+                          aria-describedby="special-requests-help{{ $errors->has('special_requests') ? ' special-requests-error' : '' }}"
+                          @if($errors->has('special_requests')) aria-invalid="true" @endif>{{ $inputValue('special_requests') }}</textarea>
+                <small id="special-requests-help">Il noleggiatore riceverà la tua nota insieme alla prenotazione. Le richieste particolari sono soggette alla sua conferma.</small>
+                @error('special_requests')<small class="amd-field-error" id="special-requests-error">{{ $message }}</small>@enderror
+            </div>
+        </section>
+        @if(($car['driver_age_policy'] ?? null) === \App\Services\AmdRent\DriverAgePricing::CURRENT)
+            <p>Se cancelli la prenotazione, AMD trattiene il 10% versato online. Se la mancata consegna è imputabile ad AMD Point, la quota viene rimborsata.</p>
+            <label class="amd-booking-accept"><input type="checkbox" name="accept_driver_declaration" value="1" required><span>Confermo che i dati dichiarati per l’età e la condizione di neopatentato sono corretti. Al ritiro il noleggiatore verificherà la patente e i requisiti per il veicolo effettivamente consegnato.</span></label>
         @endif
         <div class="amd-booking-trap" aria-hidden="true"><label for="booking-website">Sito web</label><input id="booking-website" name="website" tabindex="-1" autocomplete="off"></div>
         <p class="amd-booking-help">I dati completi del conducente e i documenti saranno verificati dal noleggiatore prima della consegna. <a href="{{ config('public_cars.privacy_url') ?: route('public-site.privacy') }}" target="_blank" rel="noopener noreferrer">Informativa privacy (nuova scheda)</a>.</p>
@@ -95,7 +123,11 @@
             </div>
         @endif
         <button class="amd-button" type="submit" data-checkout-submit data-delivery-checkout-label="Richiedi disponibilità" data-standard-checkout-label="{{ $needsOnlinePayment ? 'Prosegui al pagamento' : 'Conferma prenotazione' }}">{{ $requestDelivery ? 'Richiedi disponibilità' : ($needsOnlinePayment ? 'Prosegui al pagamento' : 'Conferma prenotazione') }}</button>
-        <p class="amd-booking-help">Disponibilità e prezzo vengono ricontrollati alla conferma.</p>
+        <p class="amd-booking-help">
+            @if($fixedDelivery)Decidi quando ricevi la proposta con il prezzo e i luoghi di consegna e ritiro.
+            @elseif($needsOnlinePayment)Il prossimo passaggio è il pagamento su Stripe. Al ritorno qui potrai verificarne l’esito.
+            @else Controlliamo prezzo e disponibilità prima di confermare la prenotazione.@endif
+        </p>
     </form>
 </div>
 @if($canChoosePickup)

@@ -16,7 +16,7 @@ class PublicBooking extends Model
         'total_cents' => 'integer', 'deposit_cents' => 'integer',
         'online_due_cents' => 'integer', 'online_paid_cents' => 'integer', 'refunded_cents' => 'integer',
         'delivery_fee_cents' => 'integer', 'checkout_payload' => 'array', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime',
-        'payment_review_history' => 'array',
+        'payment_review_history' => 'array', 'cancellation_details' => 'array',
     ];
 
     public function rental() { return $this->belongsTo(Rental::class)->withTrashed(); }

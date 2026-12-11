@@ -6,24 +6,26 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
-class VehicleProduct extends Model
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
+
+class VehicleProduct extends Model implements HasMedia
 {
+    use InteractsWithMedia;
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection('segment_photo')->useDisk(config('filesystems.default', 'public'))
+            ->acceptsMimeTypes(['image/jpeg', 'image/png', 'image/webp'])->singleFile();
+    }
+
     public const PUBLIC_RENTAL_CATEGORIES = [
-        'standard' => 'Standard — età minima 21 anni',
-        'suv' => 'SUV — età minima 21 anni',
-        'luxury' => 'Luxury / speciali — età minima 24 anni',
+        'standard' => 'Standard',
+        'suv' => 'SUV',
+        'luxury' => 'Luxury / speciali — esclusi per i neopatentati',
     ];
 
     protected $fillable = ['name', 'description', 'public_rental_category'];
-
-    public function minimumPublicDriverAge(): ?int
-    {
-        return match ($this->public_rental_category) {
-            'standard', 'suv' => 21,
-            'luxury' => 24,
-            default => null,
-        };
-    }
 
     public function setNameAttribute(string $value): void
     {

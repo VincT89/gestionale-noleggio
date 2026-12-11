@@ -8,5 +8,9 @@
         @if($supplier['address'])<div><dt>Indirizzo aziendale</dt><dd>{{ $supplier['address'] }}</dd></div>@endif
     </dl>
     @if(!$supplier['phone'] && !$supplier['email'])<p>I recapiti diretti non sono ancora disponibili. Contatta <a href="{{ route('public-site.support') }}">Assistenza AMD Rent</a> indicando il riferimento della prenotazione.</p>@endif
-    <p>Per il ritiro e la riconsegna segui i luoghi riportati nel riepilogo del noleggio.</p>
+    @if(!empty($booking->quote_snapshot['standard_pickup_area']) && $booking->status_label === 'Confermata')
+        <p>Il noleggiatore ti contatterà per concordare il punto d’incontro a <strong>{{ $booking->quote_snapshot['standard_pickup_area'] }}</strong>.</p>
+    @else
+        <p>Trovi i luoghi di ritiro e riconsegna nel riepilogo del tuo noleggio.</p>
+    @endif
 </section>

@@ -27,7 +27,7 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
         $product = VehicleProduct::create(['name' => 'Segmento artificiale Standard', 'public_rental_category' => 'standard']);
         $offer->vehicle->update(['vehicle_product_id' => $product->id]);
         return $this->get(route('public-cars.booking.create', ['pricelist' => 1]
-            + $this->period(array_replace(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_24_plus'], $period))))->assertOk();
+            + $this->period(array_replace(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_27_plus'], $period))))->assertOk();
     }
 
     private function submission(\Illuminate\Testing\TestResponse $page): array
@@ -77,7 +77,7 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
     {
         $page = $this->checkout();
         $intent = json_decode(Crypt::decryptString($page->viewData('checkoutToken')), true, 32, JSON_THROW_ON_ERROR);
-        $intent['booking_details'] = ['driver_age_band' => 'age_24_plus'] + $this->bookingDetailsFixture();
+        $intent['booking_details'] = ['driver_age_band' => 'age_27_plus'] + $this->bookingDetailsFixture();
         $intent['accept_conditions'] = true;
         $booking = app(PublicBookingService::class)->reserve($intent,
             ['first_name' => 'Cliente', 'last_name' => 'Dimostrativo', 'email' => 'frozen@example.test', 'phone' => '+390800000000']);
@@ -90,12 +90,12 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
         $this->assertSame(MileageTerms::CURRENT, $snapshot['mileage_policy']);
         $this->assertSame(2600, $snapshot['monthly_km_limit']);
         $this->assertArrayNotHasKey('included_km_total', $snapshot);
-        $this->assertSame(['era', 'amd-rent', 'allegato-a'], array_column($snapshot['legal_documents']['documents'], 'id'));
+        $this->assertSame(['era', 'integrazione', 'amd-rent', 'allegato-a'], array_column($snapshot['legal_documents']['documents'], 'id'));
         $html = view('pdfs.public-booking', ['booking' => $booking, 'car' => $booking->quote_snapshot])->render();
         $this->assertStringContainsString('110,00 EUR', $html);
         $this->assertStringContainsString('Servizio di prenotazione aggiuntivo (10%)', $html);
         $this->assertStringContainsString('100,00 EUR', $html);
-        $this->assertSame(13, substr_count($html, 'src="data:image/png;base64,') - 1);
+        $this->assertSame(14, substr_count($html, 'src="data:image/png;base64,') - 1);
         $response = $this->get($booking->pdfUrl())->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->export('booking.pdf', $response->getContent());
     }

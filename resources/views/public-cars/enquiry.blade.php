@@ -8,7 +8,7 @@
     <div><h1>{{ $case->type === 'delivery' ? ($customReturn ? 'La tua richiesta di ritiro e riconsegna' : 'La tua richiesta di consegna') : 'La tua richiesta di lungo termine' }}</h1><p>Riferimento <strong>{{ $case->reference }}</strong> · {{ $case->status_label }}</p></div>
     @include('public-cars.partials.context-photo', ['photoScene' => $case->type === 'delivery' ? 'delivery-request' : 'long-term-request'])
 </div>
-<section class="amd-detail-info amd-enquiry-summary"><h2>{{ $case->vehicle_request }}</h2><p>Conserva il collegamento a questa pagina per ritrovare la richiesta. Per assistenza, indica il riferimento {{ $case->reference }}.</p>
+<section class="amd-detail-info amd-enquiry-summary"><h2>{{ $case->vehicle_request }}</h2><p>Salva questa pagina per seguire la tua richiesta. Se ci contatti, indica il riferimento {{ $case->reference }}.</p>
 @if($errors->any())<div class="amd-errors" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @if($case->type === 'delivery')<p>Consegna richiesta: <strong>{{ $case->delivery_address }}</strong>.</p>
 <dl class="amd-quote-lines" aria-label="Date del noleggio">
@@ -42,14 +42,14 @@
 <p><a href="{{ \Illuminate\Support\Facades\URL::signedRoute('public-enquiries.alternatives', ['reference' => $case->reference]) }}">Cerca un’altra auto dello stesso tipo</a></p>
 @elseif($case->status === 'quoted' || $case->status === 'lost')
 <h3>{{ $case->status === 'lost' ? 'Questa proposta non è disponibile' : 'La proposta è scaduta' }}</h3>
-<p>Puoi scegliere un’altra auto mantenendo date e luoghi. Nessuna nuova richiesta sarà inviata senza la tua conferma.</p>
+<p>Riparti dalle date e dai luoghi che hai già scelto. Potrai vedere le alternative prima di inviare una nuova richiesta.</p>
 <a class="amd-button" href="{{ \Illuminate\Support\Facades\URL::signedRoute('public-enquiries.alternatives', ['reference' => $case->reference]) }}">Trova un’altra auto</a>
 @else
-<h3>In attesa di conferma</h3>
-<p>Il noleggiatore sta verificando l’auto e gli appuntamenti richiesti. Non è ancora stata riservata un’auto e non è stato richiesto alcun pagamento.</p>
+<h3>La tua richiesta è arrivata</h3>
+<p>Il noleggiatore deve verificare l’auto e gli appuntamenti. Quando la proposta sarà disponibile, potrai rivedere il prezzo e scegliere se prenotare. In questa fase l’auto deve ancora essere riservata e non paghi nulla.</p>
 <p>Totale richiesto: <strong>{{ $money(\App\Services\AmdRent\BookingPaymentPolicy::customerTotal($case->booking_context['car'])) }}</strong>, consegna e ritiro inclusi. Cauzione separata.</p>
 @endif
-@else<p>{{ $case->duration_months }} mesi · {{ number_format($case->annual_km, 0, ',', '.') }} km/anno.</p><p>La pratica sarà seguita da AMD Rent o dal noleggiatore assegnato. Il contratto si conclude di persona, dopo la verifica della proposta e dei documenti.</p>
+@else<p>{{ $case->duration_months }} mesi · {{ number_format($case->annual_km, 0, ',', '.') }} km/anno.</p><p>AMD Rent o il noleggiatore assegnato seguirà la tua richiesta. Potrai valutare la proposta e concludere il contratto di persona dopo la verifica dei documenti.</p>
 @if(in_array($case->status, ['quoted', 'accepted', 'signed']))@foreach($case->quotes as $quote)<article class="amd-long-term-quote"><h3>{{ $quote->supplier }} · {{ $quote->vehicle }}</h3><p><strong>{{ $money($quote->monthly_cents) }}/mese</strong> · Anticipo {{ $money($quote->upfront_cents) }} · {{ $quote->vat === 'included' ? 'IVA inclusa' : 'IVA esclusa' }}</p><p>{{ $quote->months }} mesi · {{ number_format($quote->annual_km, 0, ',', '.') }} km/anno · Valido fino al {{ $quote->valid_until->format('d/m/Y') }}</p><p class="amd-description">{{ $quote->conditions }}</p></article>@endforeach @endif
 @endif<p><a href="{{ route('public-site.support') }}">Informazioni e assistenza</a></p></section>
 @if($customerArea ?? false)@include('public-account.documents')@endif

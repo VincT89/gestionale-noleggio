@@ -61,6 +61,15 @@ class VehicleProductController extends Controller
         return redirect()->route('fleet-products.edit', $product)->with('status', 'Segmento aggiornato.');
     }
 
+    public function photo(Request $request, VehicleProduct $product)
+    {
+        $data = $request->validate(['segment_photo' => ['required', 'file', 'image', 'mimes:jpeg,png,webp', 'max:5120']]);
+        $file = $data['segment_photo'];
+        $product->addMedia($file)->usingFileName(Str::uuid().'.'.$file->extension())->toMediaCollection('segment_photo');
+
+        return redirect()->route('fleet-products.edit', $product)->with('status', 'Foto del segmento aggiornata.');
+    }
+
     public function attach(Request $request, VehicleProduct $product)
     {
         $data = $request->validate([

@@ -6,8 +6,9 @@ return [
     // Host only, without protocol or path. Empty keeps the local /cerca-auto entry point.
     'domain' => env('AMD_RENT_DOMAIN') ?: null,
     'management_url' => env('AMD_RENT_MANAGEMENT_URL') ?: env('APP_URL', 'http://localhost'),
-    'contact_email' => env('AMD_RENT_CONTACT_EMAIL'),
-    'contact_phone' => env('AMD_RENT_CONTACT_PHONE'),
+    'contact_mobile' => env('AMD_RENT_CONTACT_MOBILE') ?: '+39 351 347 8280',
+    'contact_email' => env('AMD_RENT_CONTACT_EMAIL') ?: 'info@amdmobility.it',
+    'contact_phone' => env('AMD_RENT_CONTACT_PHONE') ?: '+39 080 8590091',
     'privacy_url' => env('AMD_RENT_PRIVACY_URL'),
     'legal_notice' => env('AMD_RENT_LEGAL_NOTICE'),
 ];

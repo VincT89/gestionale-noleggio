@@ -115,6 +115,7 @@ abstract class PublicCarsTestCase extends TestCase
         (require database_path('migrations/2026_12_04_120000_add_public_rental_category_to_vehicle_products_table.php'))->up();
         (require database_path('migrations/2026_10_02_120000_add_custom_delivery_coverage.php'))->up();
         (require database_path('migrations/2026_10_07_120000_add_custom_delivery_package_fee.php'))->up();
+        (require database_path('migrations/2026_12_10_160000_separate_fixed_pickup_from_address_delivery.php'))->up();
 
         foreach ([1 => 'Proprietario di prova', 2 => 'Noleggiatore di prova', 3 => 'Altro noleggiatore di prova'] as $id => $name) {
             DB::table('organizations')->insert(['id' => $id, 'name' => $name, 'type' => $id === 1 ? 'admin' : 'renter']);
@@ -170,13 +171,13 @@ abstract class PublicCarsTestCase extends TestCase
 
     protected function period(array $overrides = []): array
     {
-        return array_replace(['pickup_at' => '2026-09-10T10:00', 'return_at' => '2026-09-13T10:00', 'driver_age_band' => 'age_24_plus'], $overrides);
+        return array_replace(['pickup_at' => '2026-09-10T10:00', 'return_at' => '2026-09-13T10:00', 'driver_age_band' => 'age_27_plus', 'novice_driver' => 0], $overrides);
     }
 
     protected function bookingDetailsFixture(): array
     {
-        return ['booking_customer_type' => 'private', 'driver_age_band' => 'age_24_plus', 'birthdate' => '1980-01-01', 'accept_privacy' => 1,
-            'accept_conditions' => 1, 'legal_documents_version' => app(\App\Services\LegalDocuments::class)->currentBookingVersion(),
+        return ['booking_customer_type' => 'private', 'driver_age_band' => 'age_27_plus', 'novice_driver' => 0, 'birthdate' => '1980-01-01', 'accept_privacy' => 1,
+            'accept_conditions' => 1, 'accept_driver_declaration' => 1, 'legal_documents_version' => app(\App\Services\LegalDocuments::class)->currentBookingVersion(),
             'tax_code' => 'RSSMRA80A01H501U', 'billing_address' => 'Indirizzo dimostrativo',
             'billing_city' => 'Bari', 'billing_postal_code' => '70100', 'billing_country' => 'IT'];
     }

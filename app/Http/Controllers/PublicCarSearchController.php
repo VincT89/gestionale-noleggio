@@ -60,7 +60,7 @@ class PublicCarSearchController extends Controller
             : ($request->routeIs('*.legacy.booking') ? 'booking.create' : 'show');
         $filters = $request->only(['pickup_at', 'return_at', 'place_id']);
         if (empty($filters['place_id'])) {
-            $filters['place_id'] = PublicDeliveryLocation::available()->where('organization_id', $record->organization_id)
+            $filters['place_id'] = PublicDeliveryLocation::available()->where('fixed_pickup_enabled', true)->where('organization_id', $record->organization_id)
                 ->where('location_id', $record->location_id)->value('public_pickup_place_id');
             abort_unless($filters['place_id'], 404);
         }
@@ -113,7 +113,7 @@ class PublicCarSearchController extends Controller
             }
         }
         $facets = (clone $scope)->with('vehicle.product')->get();
-        $deliveries = PublicDeliveryLocation::available()->when($preview && !$request->user()->hasRole('admin'),
+        $deliveries = PublicDeliveryLocation::available()->where('fixed_pickup_enabled', true)->when($preview && !$request->user()->hasRole('admin'),
             fn ($q) => $q->where('organization_id', $request->user()->organization_id));
         $places = PublicPickupPlace::whereIn('id', $deliveries->select('public_pickup_place_id'))
             ->orderBy('city')->orderBy('name')->get();
@@ -147,8 +147,8 @@ class PublicCarSearchController extends Controller
         unset($filters['budget'], $filters['page'], $filters['q'], $filters['segment'], $filters['seats'], $filters['fuel_type'], $filters['transmission'], $filters['supplier']);
         $result = $search->search($scope, $filters)->first();
         $returnPlaces = $result && !empty($filters['request_delivery'])
-            ? $search->deliveryOptions($filters, $result['delivery_destination'] ?? null)
-                ->where('organization_id', $result['supplier_id'])->pluck('place')->unique('id')->values()
+            ? $search->deliveryOptions($filters, $result['delivery_destination'] ?? null, listReturns: true)
+                ->where('organization_id', $result['supplier_id'])->map(fn ($service) => $service->meetingPoint()->place)->unique('id')->values()
             : collect();
 
         return response()->view('public-cars.show', [

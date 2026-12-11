@@ -42,8 +42,8 @@ class AmdRentOptionsTest extends PublicBookingTestCase
 
         $fields = ['scope' => 'product:'.$product->id, 'revision' => 1, 'published' => 1];
         $this->put($update, $fields)->assertSessionHasErrors(['description', 'exclusions', 'protection_type', 'price']);
-        $this->put($update, $fields + ['protection_type' => 'policy', 'terms_url' => 'javascript:alert(1)'])
-            ->assertSessionHasErrors(['protection_type', 'terms_url']);
+        $this->put($update, $fields + ['protection_type' => 'policy'])
+            ->assertSessionHasErrors('protection_type');
         $terms = $fields + ['description' => 'Condizioni dimostrative', 'exclusions' => 'Esclusioni dimostrative',
             'protection_type' => 'reduction', 'price' => '10.50', 'price_unit' => 'day',
             'coverage' => ['rca' => ['included' => 1, 'franchise' => '0']], 'depositable' => 1];
@@ -53,6 +53,41 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->assertSame(['rca' => 0], $draft->fresh()->coverage);
         $this->put($update, $terms)->assertConflict();
         $this->post($store, ['scope' => 'product:'.$product->id])->assertSessionHasErrors('scope');
+    }
+
+    public function test_renter_configuration_lists_each_kind_with_its_own_pages(): void
+    {
+        $this->actingAs($this->publisher());
+        $this->option('standard');
+        $this->option('plus');
+        foreach (range(1, 11) as $number) {
+            $this->option('service', ['name' => sprintf('Servizio prova %02d', $number)]);
+        }
+        $this->option('service', ['organization_id' => 2, 'name' => 'Seggiolino esclusivo della seconda agenzia']);
+        $url = route('amd-rent.options.index', ['organization_id' => 1]);
+        $this->get($url)->assertOk()->assertSeeInOrder(['Aggiungi Protezione standard', 'Aggiungi AMD Plus', 'Aggiungi Servizio extra'])
+            ->assertSee('Servizio prova 01')->assertDontSee('Servizio prova 11')->assertDontSee('Seggiolino esclusivo della seconda agenzia')
+            ->assertSee('service_page=2');
+        $this->get($url.'&service_page=2')->assertOk()->assertSee('Servizio prova 11')->assertDontSee('Servizio prova 01')
+            ->assertSee('Inclusa nel noleggio');
+    }
+
+    public function test_specific_terms_links_are_retired_for_new_offers_and_edits(): void
+    {
+        $this->offer();
+        $oldLink = 'https://example.test/condizioni-specifiche';
+        $option = $this->option('service', ['name' => 'Seggiolino', 'terms_url' => $oldLink]);
+        $this->option('standard', ['terms_url' => $oldLink]);
+
+        $this->actingAs($this->publisher());
+        $this->get(route('amd-rent.options.edit', $option))->assertOk()->assertDontSee('name="terms_url"', false);
+        $checkout = $this->checkout()->assertOk()->assertSee('Seggiolino')->assertDontSee($oldLink);
+        $catalog = $checkout->viewData('bookingOptions');
+        $this->assertNull($catalog['standard_protection']['terms_url']);
+        $this->assertNull($catalog['extras'][0]['terms_url']);
+        $this->put(route('amd-rent.options.update', $option), ['scope' => 'all', 'revision' => $option->fresh()->revision,
+            'name' => 'Seggiolino', 'terms_url' => 'https://example.test/nuovo'])->assertSessionHasNoErrors();
+        $this->assertSame($oldLink, $option->fresh()->terms_url);
     }
 
     public function test_protection_preview_contains_only_the_renters_eligible_vehicles_and_their_franchises(): void

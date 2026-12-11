@@ -16,7 +16,7 @@ class LegalDocumentsTest extends PublicCarsTestCase
         Http::preventStrayRequests();
     }
 
-    public function test_public_conditions_use_thirteen_raster_pages_without_original_pdf_or_selectable_clauses(): void
+    public function test_public_conditions_include_the_online_supplement_without_original_pdf_or_selectable_clauses(): void
     {
         $service = app(LegalDocuments::class);
         $this->get($service->bookingUrl())->assertOk()
@@ -27,7 +27,7 @@ class LegalDocumentsTest extends PublicCarsTestCase
             ->assertDontSee('.pdf')->assertDontSee('Articolo 3 – Prenotazione e pagamento')
             ->assertDontSee('download');
         $html = $this->get(route('public-site.rental-conditions'))->assertOk()->getContent();
-        $this->assertSame(13, substr_count($html, '<figure class="amd-rental-document-page">'));
+        $this->assertSame(14, substr_count($html, '<figure class="amd-rental-document-page">'));
         $this->get(route('public-site.rental-conditions', ['version' => str_repeat('f', 64)]))->assertNotFound();
         Http::assertNothingSent();
     }
@@ -37,16 +37,26 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $service = app(LegalDocuments::class);
         $snapshot = $service->bookingSnapshot('2026-12-04T10:15:00+01:00');
         $this->assertSame('2026-12-04T09:15:00+00:00', $snapshot['accepted_at']);
-        $this->assertSame(['amd-rent', 'allegato-a'], array_column($snapshot['documents'], 'id'));
+        $this->assertSame(['integrazione', 'amd-rent', 'allegato-a'], array_column($snapshot['documents'], 'id'));
         $this->assertSame($snapshot['version'], $service->currentBookingVersion());
         config(['legal_documents.current.amd-rent' => str_repeat('a', 64)]);
-        $this->assertCount(2, $service->documentsForSnapshot($snapshot));
+        $this->assertCount(3, $service->documentsForSnapshot($snapshot));
         $this->get($service->bookingUrl($snapshot))->assertOk();
         $contract = $service->contractSnapshot($snapshot);
-        $this->assertSame(['era', 'amd-rent', 'allegato-a'], array_column($contract['documents'], 'id'));
+        $this->assertSame(['era', 'integrazione', 'amd-rent', 'allegato-a'], array_column($contract['documents'], 'id'));
         $this->assertSame($snapshot['documents'], array_slice($contract['documents'], 1));
         $this->assertSame($snapshot['accepted_at'], $contract['booking_accepted_at']);
         $this->assertNull($contract['accepted_at']);
+    }
+
+    public function test_previous_booking_links_and_contracts_keep_the_original_two_online_documents(): void
+    {
+        $service = app(LegalDocuments::class);
+        $version = 'c1ea0627ec890594056f6b47889652314f7af9c432267834bde6abe8ddf0c8a0';
+        $original = config('legal_documents.booking_versions.'.$version);
+        $snapshot = ['schema' => 1, 'accepted_at' => '2026-12-04T09:15:00Z', 'version' => $version, 'documents' => $original];
+        $this->assertSame(['amd-rent', 'allegato-a'], array_column($service->publicBookingDocuments($version), 'id'));
+        $this->assertSame(['era', 'amd-rent', 'allegato-a'], array_column($service->contractSnapshot($snapshot)['documents'], 'id'));
     }
 
     public function test_unknown_frozen_versions_are_rejected_instead_of_replaced_by_current_conditions(): void
@@ -83,17 +93,17 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $this->assertStringContainsString('categorie particolari di dati personali', config('rental.clauses.sections.12.body'));
     }
 
-    public function test_new_contracts_use_all_sixteen_exact_image_pages_and_keep_signature_fields(): void
+    public function test_new_contracts_use_all_seventeen_exact_image_pages_and_keep_signature_fields(): void
     {
         $service = app(LegalDocuments::class);
         $snapshot = $service->contractSnapshot($service->bookingSnapshot());
         $html = view('contracts.rental', $this->contractData() + ['legal_documents_snapshot' => $snapshot])->render();
-        $this->assertSame(16, substr_count($html, 'src="data:image/png;base64,'));
+        $this->assertSame(17, substr_count($html, 'src="data:image/png;base64,'));
         $this->assertStringNotContainsString('25 anni', $html);
         $this->assertStringNotContainsString('€ 600,00', $html);
         $this->assertStringContainsString('Firma cliente', $html);
         $this->assertStringContainsString('Firma noleggiante', $html);
-        $this->renderPdfPreview($html, 'fullcontract-online.pdf', 18);
+        $this->renderPdfPreview($html, 'fullcontract-online.pdf', 19);
     }
 
     public function test_new_offline_contracts_include_only_seven_era_and_tariff_annex_pages(): void
@@ -133,7 +143,7 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $snapshot = app(LegalDocuments::class)->bookingSnapshot();
         $html = '<!doctype html><html><head><meta charset="utf-8"><style>@page{margin:32px 38px 40px}body{font-family:DejaVu Sans;font-size:10px}</style></head><body><p>Riepilogo dimostrativo</p>'
             .view('pdfs.partials.legal-documents', ['legalDocumentsSnapshot' => $snapshot, 'legalDocumentsContext' => 'booking'])->render().'</body></html>';
-        $this->renderPdfPreview($html, 'legal-appendices.pdf', 14);
+        $this->renderPdfPreview($html, 'legal-appendices.pdf', 15);
     }
 
     private function renderPdfPreview(string $html, string $filename, int $expectedPages): void

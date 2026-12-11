@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Domain\Rentals\PublicVehiclePhoto;
 use App\Domain\Rentals\PublicVehicleSearch;
 use App\Models\Vehicle;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\PublicCarsTestCase;
@@ -21,6 +22,26 @@ class PublicVehiclePhotoTest extends PublicCarsTestCase
     private function png(): string
     {
         return base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jN5kAAAAASUVORK5CYII=');
+    }
+
+    public function test_admin_uploads_one_reference_photo_for_all_cars_of_a_segment(): void
+    {
+        config(['filesystems.default' => 'public']);
+        $first = $this->offer();
+        $segment = $first->vehicle->product;
+        $second = $this->offer(2, vehicle: ['vehicle_product_id' => $segment->id]);
+        $url = route('fleet-products.photo', $segment);
+        $this->actingAs($this->publisher())->postJson($url, ['segment_photo' => UploadedFile::fake()->createWithContent('note.txt', 'test')])
+            ->assertUnprocessable()->assertJsonValidationErrors('segment_photo');
+        $this->post($url, ['segment_photo' => UploadedFile::fake()->createWithContent('segmento.png', $this->png())])
+            ->assertSessionHasNoErrors()->assertRedirect(route('fleet-products.edit', $segment));
+        $this->assertCount(1, $segment->fresh()->getMedia('segment_photo'));
+        foreach ([$first, $second] as $offer) {
+            $response = $this->get(route('public-cars.photo', $offer->pricelist_id))->assertOk()->assertHeader('Content-Type', 'image/png');
+            $this->assertSame($this->png(), $response->streamedContent());
+            $this->get(route('public-cars.show', ['pricelist' => $offer->pricelist_id] + $this->period()))
+                ->assertOk()->assertSee('o similari');
+        }
     }
 
     public function test_model_image_is_served_and_clearly_labelled_in_results_and_detail(): void

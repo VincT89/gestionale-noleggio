@@ -74,15 +74,21 @@ class PublicVehicleSearch
         $available = $pricelists->whereIn('id', $availableIds)->values();
 
         // Pricing and budget evaluation happen only after the full availability check.
-        $available->load(['seasons', 'tiers', 'vehicle.media', 'vehicle.product']);
+        $available->load(['seasons', 'tiers', 'vehicle.media', 'vehicle.product.media']);
         $results = collect();
         $budget = isset($filters['budget']) ? (int) round((float) $filters['budget'] * 100) : null;
         $commissionBps = \App\Services\AmdRent\Commission::currentBps();
 
         foreach ($available as $pricelist) {
             $agreedQuote = $filters['agreed_quote'] ?? null;
+            $novice = isset($filters['novice_driver']) ? (bool) $filters['novice_driver'] : null;
+            if (($agreedQuote['driver_age_policy'] ?? null) === \App\Services\AmdRent\DriverAgePricing::CURRENT) {
+                $category = $pricelist->vehicle?->product?->public_rental_category;
+                if (!isset(\App\Models\VehicleProduct::PUBLIC_RENTAL_CATEGORIES[$category])
+                    || ($category === 'luxury' && ($agreedQuote['novice_driver'] ?? null) !== false)) continue;
+            }
             if (!$agreedQuote) {
-                $eligibility = \App\Services\AmdRent\DriverAgePricing::eligibility($pricelist, $filters['driver_age_band'] ?? null);
+                $eligibility = \App\Services\AmdRent\DriverAgePricing::eligibility($pricelist, $novice);
                 if (!$eligibility['eligible'] || ($pricelist->km_included_per_day !== null && $pricelist->km_included_per_day !== 100)
                     || $pricelist->extra_km_cents === null) continue;
             }
@@ -92,12 +98,16 @@ class PublicVehicleSearch
             $fee = $point ? (int) ($filters['approved_delivery_fee_cents'] ?? $delivery->custom_delivery_fee_cents) : 0;
             if ($quote['total'] < 0) continue;
             $result = $this->present($pricelist, $quote, $deliveries->get($pricelist->renter_org_id));
+            if ($point && (!empty($filters['request_custom_return']) || (empty($filters['place_id']) && empty($filters['pickup_group']) && empty($filters['city'])))) {
+                /** A radius centre is not an appointment when the customer requests delivery and return at an address. */
+                unset($result['standard_pickup_area']);
+            }
             if ($agreedQuote) {
                 $result['driver_age_policy'] = $agreedQuote['driver_age_policy'] ?? 'legacy';
                 $result['vehicle_rental_total_cents'] = $result['total_cents'];
                 $result = \App\Services\AmdRent\DriverAgePricing::retainAgreed($result, $agreedQuote);
             } else {
-                $result = app(\App\Services\AmdRent\DriverAgePricing::class)->apply($result, $pricelist, $filters['driver_age_band'] ?? null);
+                $result = app(\App\Services\AmdRent\DriverAgePricing::class)->apply($result, $pricelist, $filters['driver_age_band'] ?? null, $novice);
             }
             $result['commission_bps'] = $commissionBps;
             $result = \App\Services\AmdRent\BookingPaymentPolicy::current($result);
@@ -118,22 +128,46 @@ class PublicVehicleSearch
     }
 
     /** Return choices use the same active services and geographic coverage as the search. */
-    public function deliveryOptions(array $filters, ?array $point = null, ?array $returnPoint = null): Collection
+    public function deliveryOptions(array $filters, ?array $point = null, ?array $returnPoint = null, bool $listReturns = false): Collection
     {
-        if (!empty($filters['request_delivery']) && !empty($filters['request_custom_return'])) {
-            unset($filters['place_id'], $filters['city'], $filters['pickup_group']);
+        $available = PublicDeliveryLocation::available()->with(['place', 'location', 'origin', 'organization'])->orderBy('id');
+        if (empty($filters['request_delivery'])) {
+            return $this->matchPlace($available->where('fixed_pickup_enabled', true), $filters)->get();
         }
-        $deliveries = PublicDeliveryLocation::available()->with(['place', 'location', 'origin', 'organization'])
-            ->when(!empty($filters['request_delivery']), fn ($q) => $q->where('custom_delivery_enabled', true))
-            ->when(!empty($filters['place_id']), fn ($q) => $q->where('public_pickup_place_id', $filters['place_id']))
+
+        $coverage = app(DeliveryCoverage::class);
+        $services = (clone $available)->where('custom_delivery_enabled', true)->get();
+        if ($returnPoint) $services = $services->filter(fn ($service) => $coverage->covers($service, $returnPoint));
+        if ($point) $services = $coverage->rank($services, $point);
+        $hasFixedReturn = !empty($filters['place_id']) || !empty($filters['pickup_group']) || !empty($filters['city']);
+        if (!empty($filters['request_custom_return']) || (!$listReturns && !$hasFixedReturn) || $services->isEmpty()) return $services;
+
+        /** A previously quoted hotel request keeps its agreed return point while its delivery service is active. */
+        $agreedPlace = $filters['agreed_quote']['place_id'] ?? null;
+        $fixed = $this->matchPlace($available, $filters)->whereIn('organization_id', $services->pluck('organization_id')->unique())
+            ->where(fn ($query) => $query->where('fixed_pickup_enabled', true)
+                ->when($agreedPlace, fn ($query) => $query->orWhere('public_pickup_place_id', $agreedPlace)))->get()->keyBy('id');
+        $standardByRenter = $fixed->filter(fn ($delivery) => PublicPickupDirectory::standardGroup($delivery->place) !== null)
+            ->groupBy('organization_id');
+        $options = collect();
+        foreach ($services as $service) {
+            if ($fixed->has($service->id)) $options->push($service);
+            foreach ($standardByRenter->get($service->organization_id, []) as $destination) {
+                if ($destination->is($service)) continue;
+                /** Coverage and price belong to the hotel service, the return address belongs to the selected standard area. */
+                $options->push((clone $service)->setRelation('standardReturn', $destination));
+            }
+        }
+        return $options;
+    }
+
+    private function matchPlace(Builder $query, array $filters): Builder
+    {
+        return $query->when(!empty($filters['place_id']), fn ($q) => $q->where('public_pickup_place_id', $filters['place_id']))
             ->when(!empty($filters['pickup_group']), fn ($q) => $q->whereHas('place',
                 fn ($place) => PublicPickupDirectory::constrainGroup($place, $filters['pickup_group'])))
             ->when(empty($filters['place_id']) && !empty($filters['city']), fn ($q) => $q
-                ->whereHas('place', fn ($place) => $place->whereRaw('LOWER(TRIM(city)) = ?', [mb_strtolower(trim($filters['city']))])))
-            ->orderBy('id')->get();
-
-        if ($returnPoint) $deliveries = $deliveries->filter(fn ($delivery) => app(DeliveryCoverage::class)->covers($delivery, $returnPoint));
-        return $point ? app(DeliveryCoverage::class)->rank($deliveries, $point) : $deliveries;
+                ->whereHas('place', fn ($place) => $place->whereRaw('LOWER(TRIM(city)) = ?', [mb_strtolower(trim($filters['city']))])));
     }
 
     /** Group only search results; checkout continues to resolve a concrete vehicle and pricelist. */
@@ -163,6 +197,8 @@ class PublicVehicleSearch
     {
         $vehicle = $pricelist->vehicle;
         $photo = $this->photos->forVehicle($vehicle);
+        $meeting = $delivery->meetingPoint();
+        $area = PublicPickupDirectory::standardGroup($meeting->place);
 
         return [
             'id' => (int) $pricelist->id,
@@ -175,10 +211,10 @@ class PublicVehicleSearch
             'transmission' => $vehicle->transmission_label,
             'fuel' => $vehicle->fuel_type_label,
             'organization' => $pricelist->renter->name,
-            'location' => $delivery->place->name,
-            'public_location' => $delivery->place->public_label,
-            'city' => $delivery->place->city,
-            'address' => $delivery->place->address_line,
+            'location' => $meeting->place->name,
+            'public_location' => $area ? PublicPickupDirectory::groupLabel($area) : $meeting->place->public_label,
+            'city' => $meeting->place->city,
+            'address' => $meeting->place->address_line,
             // Pricelist notes and product descriptions are internal management data.
             'description' => null,
             'has_photo' => $photo !== null,
@@ -189,13 +225,13 @@ class PublicVehicleSearch
             'km_per_day' => $pricelist->km_included_per_day,
             'extra_km_cents' => $pricelist->extra_km_cents === null ? null : (int) $pricelist->extra_km_cents,
             'prices_include_vat' => true,
-            'place_id' => (int) $delivery->public_pickup_place_id,
-            'pickup_location_id' => (int) $delivery->location_id,
+            'place_id' => (int) $meeting->public_pickup_place_id,
+            'pickup_location_id' => (int) $meeting->location_id,
             'supplier_id' => (int) $pricelist->renter_org_id,
             'custom_delivery_enabled' => (bool) $delivery->custom_delivery_enabled,
             'delivery_area' => $delivery->delivery_area,
             'product_id' => $vehicle->product ? (int) $vehicle->product->id : null,
             'product_name' => $vehicle->product?->name,
-        ];
+        ] + ($area ? ['standard_pickup_area' => PublicPickupDirectory::groupLabel($area)] : []);
     }
 }

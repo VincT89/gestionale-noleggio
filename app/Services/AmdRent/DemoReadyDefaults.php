@@ -43,9 +43,9 @@ final class DemoReadyDefaults
     {
         return [
             '_public_age_policy' => DriverAgePricing::CURRENT,
-            'age_21' => ['amount_cents' => 1000, 'unit' => 'day'],
-            'age_22_23' => ['amount_cents' => 0, 'unit' => 'rental'],
-            'age_24_plus' => ['amount_cents' => 0, 'unit' => 'rental'],
+            'age_18_21' => ['amount_cents' => 1000, 'unit' => 'day'],
+            'age_22_26' => ['amount_cents' => 0, 'unit' => 'rental'],
+            'age_27_plus' => ['amount_cents' => 0, 'unit' => 'rental'],
         ];
     }
 

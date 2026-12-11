@@ -188,13 +188,14 @@ class PublicDeliveryMatchingTest extends PublicBookingTestCase
         $place = $this->place(); $foreign = $this->cover(3, $place);
         $this->actingAs($this->publisher());
         $data = ['organization_id' => 2, 'place_id' => $place->id, 'confirm_delivery' => 1];
-        $this->post(route('public-deliveries.store'), $data)->assertRedirect(route('public-deliveries.index'));
+        $this->post(route('public-deliveries.store'), $data)->assertRedirect(route('public-deliveries.index', ['organization_id' => 2]));
         $own = PublicDeliveryLocation::where('organization_id', 2)->sole();
         $this->assertSame(2, (int) $own->location->organization_id);
         $this->assertSame($place->name, $own->location->name);
         $this->post(route('public-deliveries.store'), $data)->assertRedirect();
         $this->assertSame(1, PublicDeliveryLocation::where('organization_id', 2)->count());
-        $this->get(route('public-deliveries.index'))->assertOk()->assertViewHas('deliveries', fn ($rows) => $rows->modelKeys() === [$own->id, $foreign->id]);
+        $this->get(route('public-deliveries.index', ['organization_id' => 2]))->assertOk()->assertViewHas('deliveries', fn ($rows) => $rows->modelKeys() === [$own->id]);
+        $this->get(route('public-deliveries.index', ['organization_id' => 3]))->assertOk()->assertViewHas('deliveries', fn ($rows) => $rows->modelKeys() === [$foreign->id]);
         $this->post(route('public-deliveries.store'), array_replace($data, ['organization_id' => 3]))->assertRedirect();
         $this->assertTrue($foreign->fresh()->is_active);
         $this->put(route('public-deliveries.update', $own), ['is_active' => 0])->assertRedirect();

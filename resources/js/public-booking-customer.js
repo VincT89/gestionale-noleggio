@@ -41,6 +41,10 @@ if (birthdate) {
         const [birthYear, birthMonth, birthDay] = birthdate.value.split('-').map(Number);
         const [pickupYear, pickupMonth, pickupDay] = pickup.value.slice(0, 10).split('-').map(Number);
         const age = pickupYear - birthYear - Number(pickupMonth < birthMonth || (pickupMonth === birthMonth && pickupDay < birthDay));
+        if (birthdate.dataset.agePolicy === 'novice_declaration_v2') {
+            status.textContent = `Alla data del ritiro avrai ${age} anni.`;
+            return;
+        }
         const actualBand = currentPolicy ? (age < 21 ? null : age === 21 ? 'age_21' : age < 24 ? 'age_22_23' : 'age_24_plus') : (age < 18 ? null : age <= 21 ? '18_21' : 'over_21');
         let error = '';
         if (!actualBand || age < minimumAge) {

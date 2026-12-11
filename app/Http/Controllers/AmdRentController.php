@@ -19,7 +19,7 @@ class AmdRentController extends Controller
             'pendingPayments' => (clone $bookings)->where('payment_status', 'pending')->count(),
             'reviewPayments' => (clone $bookings)->where('payment_status', 'review')->count(),
             'upcoming' => (clone $bookings)->where('pickup_at', '>=', now())->whereIn('payment_status', ['paid', 'pickup'])->orderBy('pickup_at')->limit(5)->get(),
-            'deliveryCount' => AmdRentAccess::scope(PublicDeliveryLocation::query(), $user)->where('is_active', true)->count(),
+            'deliveryCount' => AmdRentAccess::scope(PublicDeliveryLocation::available(), $user)->count(),
         ]);
     }
 

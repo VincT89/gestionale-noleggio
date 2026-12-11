@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use App\Models\Vehicle;
+use App\Services\AmdRent\DriverAgePricing;
 use App\Services\Geocoding\PlaceSelection;
 
 class PublicCarSearchRequest extends FormRequest
@@ -19,6 +20,9 @@ class PublicCarSearchRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if (in_array($this->input('novice_driver'), [0, 1, '0', '1', false, true], true)) {
+            $this->merge(['novice_driver' => (int) $this->input('novice_driver')]);
+        }
         $this->merge(['budget' => is_string($this->budget) ? str_replace(',', '.', $this->budget) : $this->budget]);
         if ($this->routeIs('public-cars.index', 'public-cars.preview.index') && $this->has('destination')) {
             $destination = $this->input('destination');
@@ -51,6 +55,7 @@ class PublicCarSearchRequest extends FormRequest
     {
         $required = $this->filled('pickup_at') || $this->filled('return_at') || $this->route('pricelist');
 
+        $declaration = $this->agePolicy() === DriverAgePricing::CURRENT ? ($required ? 'required' : 'nullable') : 'exclude';
         $rules = [
             'pickup_at' => ['bail', $required ? 'required' : 'nullable', 'string', 'date_format:Y-m-d\TH:i', 'after_or_equal:'.now()->format('Y-m-d\TH:i')],
             'return_at' => ['bail', $required ? 'required' : 'nullable', 'string', 'date_format:Y-m-d\TH:i'],
@@ -71,7 +76,8 @@ class PublicCarSearchRequest extends FormRequest
             'transmission' => ['nullable', Rule::in(array_keys(Vehicle::TRANSMISSION_LABELS_IT))],
             'fuel_type' => ['nullable', Rule::in(array_keys(Vehicle::FUEL_TYPE_LABELS_IT))],
             'segment' => ['nullable', 'string', 'max:120'],
-            'driver_age_band' => ['nullable', Rule::in(array_keys($this->driverAgeBands()))],
+            'driver_age_band' => [$required ? 'required' : 'nullable', Rule::in(array_keys($this->driverAgeBands()))],
+            'novice_driver' => [$declaration, 'boolean'],
             'exclude' => ['nullable', 'string', 'max:1000', 'regex:/^[1-9][0-9]*(?:,[1-9][0-9]*)*$/D'],
             'q' => ['nullable', 'string', 'max:100'],
             'sort' => ['nullable', Rule::in(['price_asc', 'price_desc'])],
@@ -114,9 +120,14 @@ class PublicCarSearchRequest extends FormRequest
         });
     }
 
+    protected function agePolicy(): string
+    {
+        return DriverAgePricing::CURRENT;
+    }
+
     protected function driverAgeBands(): array
     {
-        return \App\Services\AmdRent\DriverAgePricing::BANDS;
+        return DriverAgePricing::bands($this->agePolicy());
     }
 
     public function messages(): array
@@ -134,6 +145,7 @@ class PublicCarSearchRequest extends FormRequest
             'destination.*' => 'Scegli una città, un aeroporto, un porto, una stazione o una zona dall’elenco.',
             'pickup_group.*' => 'Scegli uno dei gruppi di ritiro disponibili.',
             'supplier.*' => 'Controlla il noleggiatore selezionato.',
+            'novice_driver.*' => 'Indica Sì o No per il conducente neopatentato.',
             'driver_age_band.*' => 'Scegli la fascia di età del conducente alla data del ritiro.',
             'request_delivery.*' => 'Controlla la scelta del ritiro personalizzato.',
             'request_custom_return.*' => 'Controlla la scelta della riconsegna personalizzata.',

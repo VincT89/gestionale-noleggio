@@ -13,7 +13,7 @@
         <img src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" width="98" height="65">
     @endif
     <div><h2 id="booking-summary-title">Il tuo noleggio</h2>
-        <h3>{{ $car['title'] }}</h3>
+        <h3>{{ $car['title'].(!isset($booking) && !empty($car['product_name']) ? ' o similari' : '') }}</h3>
         @if(!isset($booking) && $car['has_photo'] && $car['photo_is_reference'])<small>Immagine indicativa del modello</small>@endif
     </div>
 </div>
@@ -22,15 +22,21 @@
 @endif
 <div class="amd-trip-info">
 <dl class="amd-quote-lines">
-    <div><dt>Ritiro</dt><dd>{{ \Carbon\CarbonImmutable::parse($filters['pickup_at'])->format('d/m/Y H:i') }}</dd></div>
-    <div><dt>Riconsegna</dt><dd>{{ \Carbon\CarbonImmutable::parse($filters['return_at'])->format('d/m/Y H:i') }}</dd></div>
+    <div><dt>Ritiro</dt><dd>{{ \Carbon\CarbonImmutable::parse($booking->pickup_at ?? $filters['pickup_at'])->format('d/m/Y H:i') }}</dd></div>
+    <div><dt>Riconsegna</dt><dd>{{ \Carbon\CarbonImmutable::parse($booking->return_at ?? $filters['return_at'])->format('d/m/Y H:i') }}</dd></div>
     <div><dt>Durata tariffata</dt><dd>{{ $car['days'] }} {{ $car['days'] === 1 ? 'giorno' : 'giorni' }}</dd></div>
 </dl>
 @include('public-cars.partials.selected-map-point', ['point' => $car['delivery_destination'] ?? null])
 @if(!empty($car['delivery_address']))
 <p class="amd-summary-label">Ritiro concordato</p><p><strong>{{ $car['delivery_address'] }}</strong></p>
 @else
-<div data-summary-standard-pickup @if($requestDelivery ?? false) hidden @endif><p class="amd-summary-label">Luogo di ritiro</p><p>@if(isset($booking)){{ $car['location'] }} — {{ $car['city'] }}<br>{{ $car['address'] }}@else{{ $car['city'] }}. I riferimenti della sede e del noleggiatore saranno disponibili dopo l’ordine.@endif</p></div>
+<div data-summary-standard-pickup @if($requestDelivery ?? false) hidden @endif><p class="amd-summary-label">Luogo di ritiro</p>
+    @if(!empty($car['standard_pickup_area']))
+        <p><strong>{{ $car['standard_pickup_area'] }}</strong></p>
+        @unless(isset($booking))<p>Dopo il pagamento, il noleggiatore ti contatterà per concordare il punto d’incontro.</p>@endunless
+    @elseif(isset($booking))<p>{{ $car['location'] }} — {{ $car['city'] }}<br>{{ $car['address'] }}</p>
+    @else<p>{{ $car['city'] }}. I riferimenti della sede e del noleggiatore saranno disponibili dopo l’ordine.</p>@endif
+</div>
 @if(!isset($booking) && ($car['custom_delivery_enabled'] ?? false))
 <div data-summary-custom-pickup @unless($requestDelivery ?? false) hidden @endunless><p class="amd-summary-label">Ritiro richiesto</p><p>{{ $car['delivery_destination']['label'] ?? '' }}</p><p>Disponibilità e appuntamenti da confermare. Consegna e ritiro inclusi.</p></div>
 @endif
@@ -40,6 +46,7 @@
 <p><strong>{{ $car['return_address'] }}</strong></p>
 @include('public-cars.partials.selected-map-point', ['point' => $car['return_destination'] ?? null, 'pointType' => 'return'])
 @if(empty($car['delivery_request_id']))<p>Appuntamento da confermare.</p>@endif
+@elseif(!empty($car['standard_pickup_area']))<p><strong>{{ $car['standard_pickup_area'] }}</strong></p>
 @else<p>@if(isset($booking)){{ $car['location'] }} — {{ $car['city'] }}<br>{{ $car['address'] }}@else {{ $car['public_location'] ?? $car['city'] }}. @endif</p>@endif
 @if(isset($booking))<p>Servizio erogato da <strong>{{ $car['organization'] }}</strong>.</p>@endif
 </div>

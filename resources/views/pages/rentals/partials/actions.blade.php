@@ -225,6 +225,22 @@
     {{-- Cancella --}}
     <form method="POST" action="{{ route('rentals.cancel', $rental) }}" data-phase="cancelled" x-on:submit.prevent="submit($el)">
         @csrf
+        @if($rental->booking_channel === 'amd_rent' && \App\Services\AmdRent\DriverHandover::applies($rental->publicBooking))
+            <fieldset class="space-y-2 mb-3" x-show="canCancel" x-data="{ cause: '' }">
+                <legend class="font-semibold">Motivo della cancellazione AMD Rent</legend>
+                <select class="select select-bordered w-full" name="cancellation_cause" aria-label="Motivo della cancellazione" x-model="cause" required>
+                    <option value="">Scegli il motivo</option>
+                    <option value="customer">Il cliente ha chiesto di annullare</option>
+                    <option value="supplier">Mancata consegna da parte dell’agenzia</option>
+                    <option value="driver_mismatch">Dati del conducente o patente da verificare</option>
+                    <option value="other">Altra causa da verificare</option>
+                </select>
+                <label class="block">Dettagli della richiesta o della mancata consegna
+                    <textarea name="cancellation_note" maxlength="1000" :required="cause !== '' && cause !== 'customer'" class="textarea textarea-bordered w-full"></textarea>
+                </label>
+                <p class="text-sm">Per la cancellazione richiesta dal cliente AMD trattiene il 10% versato online. In caso di mancata consegna AMD verifica la causa e l’eventuale rimborso.</p>
+            </fieldset>
+        @endif
         <button class="btn btn-error btn-block shadow-none
                       !bg-error !text-error-content !border-error
                       hover:brightness-95 focus-visible:outline-none focus-visible:ring focus-visible:ring-error/30

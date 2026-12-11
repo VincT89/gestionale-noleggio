@@ -3,6 +3,7 @@
         <h3>Dati del conducente dichiarati</h3>
         <p>Data di nascita: {{ \Carbon\CarbonImmutable::parse($details['birthdate'])->format('d/m/Y') }}.</p>
         @if(isset($details['driver_age_at_pickup']))<p>Età alla data del ritiro: {{ $details['driver_age_at_pickup'] }} anni.</p>@endif
+        @if(isset($details['novice_driver']))<p><strong>Conducente neopatentato</strong> {{ $details['novice_driver'] ? 'Sì' : 'No' }}.</p>@endif
         <p>Il noleggiatore deve verificare i dati sul documento prima della consegna.</p>
     </section>
 @endif
@@ -17,3 +18,6 @@
         @if(!empty($details['pec']))<p>PEC: {{ $details['pec'] }}</p>@endif
     </section>
 @endif
+@unless($notesAlreadyShown ?? false)
+    @include('public-cars.partials.special-request-note', ['note' => $details['special_requests'] ?? null])
+@endunless

@@ -16,8 +16,14 @@
 .amd-search-page .amd-search-recap + .amd-search { margin-top: 24px; box-shadow: none; background: #f6f6f6; }
 .amd-search-page .amd-results-main { padding-block: 46px 64px; min-height: 550px; }
 .amd-search-page .amd-button { border-radius: 5px; }
-.amd-search-page .amd-results-main .amd-button:not(.amd-button-secondary) { background: var(--amd-primary); border-color: var(--amd-primary); }
-.amd-search-page .amd-results-main .amd-button:not(.amd-button-secondary):hover { background: var(--amd-primary-hover); border-color: var(--amd-primary-hover); }
+.amd-search-page .amd-results-main .amd-button:not(.amd-button-secondary, .amd-results-empty .amd-button, .amd-filter-form > .amd-button) {
+    background: var(--amd-primary);
+    border-color: var(--amd-primary);
+}
+.amd-search-page .amd-results-main .amd-button:not(.amd-button-secondary, .amd-results-empty .amd-button, .amd-filter-form > .amd-button):hover {
+    background: var(--amd-primary-hover);
+    border-color: var(--amd-primary-hover);
+}
 
 .amd-delivery-layout { display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.8fr); gap: 48px; align-items: start; }
 .amd-delivery-intro { min-width: 0; }

@@ -2,9 +2,8 @@
 @import './public-search-layout.css';
 /* Page layouts are scoped in the imports; interactions remain shared below. */
 [hidden] { display: none !important; }
-html { scroll-padding-top: 84px; }
-html:has(.amd-home-hero) { scrollbar-width: none; }
-html:has(.amd-home-hero)::-webkit-scrollbar { display: none; }
+html { scroll-padding-top: 84px; scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
 #car-search, #public-search-results { scroll-margin-top: 16px; }
 .amd-header .amd-header-inner { padding-block: 5px; }
 .amd-header .amd-logo { flex-basis: 116px; }
@@ -71,8 +70,14 @@ body:has(dialog[open], input:focus, textarea:focus, select:focus) .amd-back-to-t
 .amd-search-recap + .amd-search { margin-top: 16px; }
 .amd-live-status { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
 .amd-live-status--visible { z-index: 40; top: 96px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); height: auto; overflow: visible; clip-path: none; white-space: normal; padding: 12px 20px; background: #193e66; color: #fff; box-shadow: 0 5px 20px #18324e26; border-radius: 6px; font-size: 14px; }
-.amd-results-main[aria-busy="true"] { opacity: .6; cursor: progress; }
-.amd-results-main { transition: opacity .15s; }
+.amd-results-main[aria-busy="true"] { cursor: progress; }
+.amd-results {
+    padding: clamp(16px, 2.2vw, 28px);
+    border: 1px solid var(--amd-border);
+    border-radius: 10px;
+    background: var(--amd-paper);
+    color: var(--amd-ink);
+}
 .amd-results-heading { border: 0; padding: 0 0 16px; border-bottom: 1px solid var(--amd-border); border-radius: 0; background: transparent; }
 .amd-result-period { border: 0; border-radius: 0; background: transparent; padding: 0; margin: 16px 0 22px; }
 .amd-car-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
@@ -84,7 +89,14 @@ body:has(dialog[open], input:focus, textarea:focus, select:focus) .amd-back-to-t
 .amd-car-grid .amd-car-info h3 { font-size: 25px; }
 .amd-car-grid .amd-car-price { border: 0; border-top: 1px solid var(--amd-border); border-radius: 0; background: #f1f5f8; padding: 22px 24px; }
 .amd-car-grid .amd-car-price .amd-button { margin-top: 14px; }
-.amd-car-grid > .amd-empty { grid-column: 1 / -1; }
+.amd-results-heading .amd-result-period { margin: 6px 0 0; }
+.amd-results-empty { grid-column: 1 / -1; padding-top: 20px; }
+.amd-results-empty p { margin: 0 0 18px; color: var(--amd-muted); }
+.amd-results-empty-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+@media (max-width: 480px) {
+    .amd-results-empty-actions { flex-direction: column; align-items: stretch; }
+    .amd-results-empty-actions .amd-text-link { text-align: center; }
+}
 .amd-delivery-suppliers > p:not(.amd-map-attribution) { max-width: 850px; }
 .amd-delivery-provider { transition: border-color .2s, box-shadow .2s; }
 .amd-delivery-provider:hover, .amd-delivery-provider:focus-within { border-color: #6d92b4; box-shadow: 0 8px 24px #18324e12; }

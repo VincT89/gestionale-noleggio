@@ -19,9 +19,9 @@ class AmdRentDemoInsuranceTest extends PublicBookingTestCase
         DB::table('organizations')->where('id', 2)->update(['name' => 'DEMO AMD Rent']);
         $this->offer(1, 2, price: ['driver_age_supplements' => [
             '_public_age_policy' => \App\Services\AmdRent\DriverAgePricing::CURRENT,
-            'age_21' => ['amount_cents' => 1000, 'unit' => 'day'],
-            'age_22_23' => ['amount_cents' => 0, 'unit' => 'rental'],
-            'age_24_plus' => ['amount_cents' => 0, 'unit' => 'rental'],
+            'age_18_21' => ['amount_cents' => 1000, 'unit' => 'day'],
+            'age_22_26' => ['amount_cents' => 0, 'unit' => 'rental'],
+            'age_27_plus' => ['amount_cents' => 0, 'unit' => 'rental'],
         ]], vehicle: ['make' => 'Fiat', 'model' => 'Panda dimostrativa', 'notes' => DemoFleet::marker(2, 'vehicle', 10)]);
         $this->offer(2);
         DB::table('vehicle_assignments')->insert(['vehicle_id' => 1, 'renter_org_id' => 2, 'start_at' => '2026-01-01']);
@@ -57,7 +57,7 @@ class AmdRentDemoInsuranceTest extends PublicBookingTestCase
     public function test_demo_details_show_real_options_markup_without_enabling_checkout(): void
     {
         $this->seedProtections();
-        $filters = array_replace($this->demoPeriod(), ['driver_age_band' => 'age_21']);
+        $filters = array_replace($this->demoPeriod(), ['driver_age_band' => 'age_18_21']);
         $page = $this->get(route('public-cars.show', ['pricelist' => 1] + $filters))->assertOk()->assertSee('AMD Standard')
             ->assertSee('AMD Plus')->assertSee('+88,00 € per il noleggio')->assertSee('3.000,00 €')
             ->assertSee('500,00 €')->assertSee('Catene da neve — demo')->assertSee('Seggiolino — demo')
@@ -135,7 +135,7 @@ class AmdRentDemoInsuranceTest extends PublicBookingTestCase
         $this->assertDatabaseCount('vehicle_pricelists', 51);
         $this->assertSame(50, \App\Models\VehiclePricelist::where('renter_org_id', 2)->whereNotNull('driver_age_supplements')->count());
         $this->assertSame($pricesBefore, DB::table('vehicle_pricelists')->orderBy('id')->get(['id', 'base_daily_cents', 'km_included_per_day', 'extra_km_cents', 'deposit_cents'])->toJson());
-        $this->get(route('public-cars.show', array_replace(['pricelist' => 1] + $this->demoPeriod(), ['driver_age_band' => 'age_21'])))->assertOk()
+        $this->get(route('public-cars.show', array_replace(['pricelist' => 1] + $this->demoPeriod(), ['driver_age_band' => 'age_18_21'])))->assertOk()
             ->assertSee('3.000,00 €')->assertSee('1.500,00 €')->assertSee('10,00 €')->assertSee('Catene da neve — demo')->assertSee('Seggiolino — demo');
     }
 
@@ -181,9 +181,9 @@ class AmdRentDemoInsuranceTest extends PublicBookingTestCase
         $this->seedProtections();
         $settings = $price->fresh()->driver_age_supplements;
         $this->assertSame(\App\Services\AmdRent\DriverAgePricing::CURRENT, $settings['_public_age_policy']);
-        $this->assertSame(['amount_cents' => 1000, 'unit' => 'day'], $settings['age_21']);
-        $this->assertSame(['amount_cents' => 0, 'unit' => 'rental'], $settings['age_22_23']);
-        $this->assertSame(['amount_cents' => 0, 'unit' => 'rental'], $settings['age_24_plus']);
+        $this->assertSame(['amount_cents' => 1000, 'unit' => 'day'], $settings['age_18_21']);
+        $this->assertSame(['amount_cents' => 0, 'unit' => 'rental'], $settings['age_22_26']);
+        $this->assertSame(['amount_cents' => 0, 'unit' => 'rental'], $settings['age_27_plus']);
         $this->assertArrayNotHasKey('18_21', $settings);
         $this->assertArrayNotHasKey('over_21', $settings);
     }

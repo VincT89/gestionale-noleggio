@@ -10,7 +10,7 @@
         $freeSelected = ($checkoutQuote['mileage_selection']['formula'] ?? 'standard') === 'libera';
     @endphp
     <fieldset class="amd-mileage-choices">
-        <legend>Chilometraggio</legend>
+        <legend>Scegli i chilometri per il tuo viaggio</legend>
         <div class="amd-mileage-grid">
             <label>
                 <input type="radio" name="mileage_formula" value="standard" data-mileage-price="0" data-mileage-label="{{ \App\Services\AmdRent\MileageTerms::description(['km_per_day' => 100]) }}" @checked(!$freeSelected) required>
@@ -41,7 +41,7 @@
     </div>
 
     @if($bookingOptions['extras'] !== [])
-        @foreach(['plus' => 'Protezione aggiuntiva', 'service' => 'Accessori e servizi aggiuntivi'] as $extraKind => $groupLabel)
+        @foreach(['plus' => 'Vuoi ridurre le franchigie?', 'service' => 'Cosa ti serve in viaggio?'] as $extraKind => $groupLabel)
         @php $groupExtras = array_filter($bookingOptions['extras'], fn ($entry) => $entry['kind'] === $extraKind); @endphp
         @if($groupExtras !== [])
         <fieldset class="amd-options-list">
@@ -73,6 +73,7 @@
                         <p>Tariffa auto con AMD Plus <strong>{{ $money(($car['vehicle_rental_total_cents'] ?? $car['rental_total_cents'] ?? $car['total_cents']) + $extra['total_cents']) }}</strong> per il periodo.</p>
                     @endif
                     @if($extra['protection_type'] === 'reduction')
+                        <p>Confronta quanto resta a tuo carico con Standard e con AMD Plus per ciascuna voce.</p>
                         <table class="amd-coverage-comparison">
                             <thead><tr><th scope="col">Copertura</th><th scope="col">Standard</th><th scope="col">Con AMD Plus</th></tr></thead>
                             <tbody>

@@ -85,7 +85,7 @@ class AmdRentReadyDemoTest extends PublicBookingTestCase
         return Organization::where('name', self::NAME)->sole();
     }
 
-    private function filters(string $band = 'age_24_plus'): array
+    private function filters(string $band = 'age_27_plus'): array
     {
         return $this->period(['destination' => 'group:bari-port', 'driver_age_band' => $band]);
     }
@@ -154,11 +154,11 @@ class AmdRentReadyDemoTest extends PublicBookingTestCase
         }
     }
 
-    public function test_luxury_is_not_offered_to_a_driver_aged_twenty_one_to_twenty_three(): void
+    public function test_luxury_is_excluded_for_novices_in_all_three_age_bands(): void
     {
         $this->prepare();
-        foreach (['age_21', 'age_22_23'] as $band) {
-            $page = $this->get(route('public-cars.index', $this->filters($band)))->assertOk();
+        foreach (array_keys(\App\Services\AmdRent\DriverAgePricing::BANDS) as $band) {
+            $page = $this->get(route('public-cars.index', array_replace($this->filters($band), ['novice_driver' => 1])))->assertOk();
             $this->assertSame(20, $page->viewData('results')->total());
             $categories = collect($page->viewData('results')->items())->groupBy('rental_category');
             $this->assertEqualsCanonicalizing(['standard', 'suv'], $categories->keys()->all());

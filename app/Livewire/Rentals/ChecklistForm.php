@@ -33,6 +33,7 @@ class ChecklistForm extends Component
 
     /** @var \App\Models\Rental  Noleggio corrente (iniettato dal route-model binding) */
     public Rental $rental;
+    public ?string $driverCheck = null;
 
     /** Tipo checklist: 'pickup' | 'return' (da query string) */
     public string $type = 'pickup';
@@ -363,6 +364,8 @@ class ChecklistForm extends Component
                  * in modo coerente e deterministico.
                  */
                 $savedAt = now();
+                $this->rental = Rental::lockForUpdate()->findOrFail($this->rental->id);
+                $this->authorize('view', $this->rental);
 
                 $existing = $this->rental->checklists()
                     ->where('type', $this->type)
@@ -390,6 +393,7 @@ class ChecklistForm extends Component
                         return;
                     }
 
+                    app(\App\Services\AmdRent\DriverHandover::class)->verify($this->rental, $existing, $this->driverCheck, auth()->user());
                     // --- UPDATE ---
                     $existing->fill([
                         'mileage'            => $data['mileage'] ?? null,
@@ -493,6 +497,7 @@ class ChecklistForm extends Component
                         'checklist_json'       => $this->checklist ?? [],
                         'created_by'           => auth()->id(),
                     ]);
+                    app(\App\Services\AmdRent\DriverHandover::class)->verify($this->rental, $new, $this->driverCheck, auth()->user());
                     $new->save();
 
                     $this->checklistId = (int) $new->id;
@@ -986,6 +991,8 @@ class ChecklistForm extends Component
             'type','mileage','fuel_percent','cleanliness',
             'signed_by_customer','signed_by_operator',
         ]);
+
+        if ($checklist->driver_verification) $base['driver_verification'] = $checklist->driver_verification;
 
         // 2) JSON v1
         $json = $checklist->checklist_json ?? [];
