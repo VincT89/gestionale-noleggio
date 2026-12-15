@@ -10,7 +10,7 @@
     <label for="product-public-display-name" class="block text-sm font-medium mb-1">Nome visualizzato su AMD Rent</label>
     <input id="product-public-display-name" name="public_display_name" value="{{ $productValue('public_display_name') }}"
         maxlength="120" class="app-field w-full rounded border" aria-describedby="product-public-display-name-help" @if($errors->has('public_display_name')) aria-invalid="true" @endif>
-    <p id="product-public-display-name-help" class="text-sm mt-1">Titolo facoltativo della scheda nei risultati di ricerca. Se lasci il campo vuoto, il titolo sarà il nome del modello seguito da «o similari».</p>
+    <p id="product-public-display-name-help" class="text-sm mt-1">Titolo facoltativo della scheda nei risultati di ricerca. Se lasci il campo vuoto, il sito mostrerà il nome del segmento.</p>
     @error('public_display_name')<p class="text-sm mt-1 text-red-600">{{ $message }}</p>@enderror
 </div>
 <div>

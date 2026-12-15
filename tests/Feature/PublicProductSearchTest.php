@@ -175,6 +175,7 @@ class PublicProductSearchTest extends PublicBookingTestCase
             ->assertDontSee('Prodotto vuoto')->assertDontSee('Nome interno del segmento');
 
         $product->update(['public_display_name' => null]);
-        $this->results()->assertSee('>Fiat Panda o similari</h3>', false);
+        $this->results()->assertSee('>Nome interno del segmento</h3>', false)
+            ->assertSee('<p>Fiat Panda o similari</p>', false);
     }
 }
