@@ -67,7 +67,19 @@
                     @foreach($baseFilters as $key => $filterValue)<input type="hidden" name="{{ $key }}" value="{{ $filterValue }}">@endforeach
                     <input type="hidden" name="sort" value="{{ $value('sort', 'price_asc') }}">
                     <div class="amd-field"><label for="budget">Budget massimo totale</label><div class="amd-money-input"><input id="budget" name="budget" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="{{ $value('budget') }}" placeholder="Nessun limite" aria-describedby="budget-help"><span aria-hidden="true">€</span></div><small id="budget-help">Per tutto il periodo, cauzione esclusa.</small></div>
-                    <div class="amd-field"><label for="segment">Tipo di veicolo</label><select id="segment" name="segment"><option value="">Tutti i tipi di veicolo</option>@foreach($segments as $segment)<option value="{{ $segment }}" @selected(mb_strtolower($value('segment')) === mb_strtolower($segment))>{{ $segment }}</option>@endforeach</select></div>
+                    @if(config('public_cars.show_segment_filter'))
+                        <div class="amd-field">
+                            <label for="segment">Tipo di veicolo</label>
+                            <select id="segment" name="segment">
+                                <option value="">Tutti i tipi di veicolo</option>
+                                @foreach($segments as $segment => $label)
+                                    <option value="{{ $segment }}" @selected(mb_strtolower($value('segment')) === mb_strtolower((string) $segment))>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @elseif($value('segment') !== '')
+                        <input type="hidden" name="segment" value="{{ $value('segment') }}">
+                    @endif
                     <div class="amd-field"><label for="transmission">Cambio</label><select id="transmission" name="transmission"><option value="">Qualsiasi</option>@foreach(\App\Models\Vehicle::TRANSMISSION_LABELS_IT as $key => $label)<option value="{{ $key }}" @selected($value('transmission') === $key)>{{ $label }}</option>@endforeach</select></div>
                     <div class="amd-field"><label for="fuel-type">Alimentazione</label><select id="fuel-type" name="fuel_type"><option value="">Qualsiasi</option>@foreach(\App\Models\Vehicle::FUEL_TYPE_LABELS_IT as $key => $label)<option value="{{ $key }}" @selected($value('fuel_type') === $key)>{{ $label }}</option>@endforeach</select></div>
                     <div class="amd-field"><label for="seats">Posti minimi</label><input id="seats" name="seats" type="number" min="1" max="20" step="1" value="{{ $value('seats') }}" placeholder="Qualsiasi"></div>
@@ -96,16 +108,26 @@
                 @endif
             </div>
             @if($results->isNotEmpty())
-                <p class="amd-result-period">Prezzi per l’intero periodo. Per ogni tipo di veicolo trovi l’auto disponibile al prezzo più basso.</p>
+                <p class="amd-result-period">Prezzi per l’intero periodo.
+                    @if($groupSegmentsByRenter)
+                        Per ogni tipo di veicolo trovi l’offerta disponibile più conveniente di ciascun noleggiatore.
+                    @else
+                        Per ogni tipo di veicolo trovi l’auto disponibile al prezzo più basso.
+                    @endif
+                </p>
             @endif
             @if($customPickup)<p class="amd-result-period">Ritiro richiesto: <strong>{{ $value('delivery_address') }}</strong>. Consegna e ritiro inclusi nel prezzo. Scegli l’auto, indica dove riconsegnarla e richiedi disponibilità.</p>@endif
             @if($deliveryPoint)<p class="amd-result-period"><a href="{{ route($routePrefix.'.index', \Illuminate\Support\Arr::except($filters, ['delivery_place', 'page'])) }}#pickup-map">Modifica il punto sulla mappa</a></p>@endif
             <div class="amd-car-grid">
             @forelse($results as $car)
+                @php
+                    $publicName = $publicProductNames->get($car['product_id']);
+                    $modelLabel = $car['title'].($car['product_id'] !== null ? ' o similari' : '');
+                @endphp
                 <article class="amd-car" aria-labelledby="car-{{ $car['id'] }}">
                     <figure class="amd-car-photo">@if($car['has_photo'])<img src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" loading="lazy" width="360" height="240">@if($car['photo_is_reference'])<figcaption>Immagine indicativa del modello</figcaption>@endif @else<span>Foto non disponibile</span>@endif</figure>
-                    <div class="amd-car-info"><h3 id="car-{{ $car['id'] }}">{{ $car['product_name'] ?? $car['title'] }}</h3>
-                        @if($car['product_name'] !== null)<p>{{ $car['title'] }} o similari</p>@endif
+                    <div class="amd-car-info"><h3 id="car-{{ $car['id'] }}">{{ $publicName ?? $modelLabel }}</h3>
+                        @if($publicName !== null && $publicName !== $modelLabel)<p>{{ $modelLabel }}</p>@endif
                         @if(!empty($car['is_demo']))<p>Auto dimostrativa: prezzi e copertura simulati, prenotazioni disabilitate.</p>@endif
                         <dl class="amd-specs">@if($car['seats'])<div><dt>Posti</dt><dd>{{ $car['seats'] }}</dd></div>@endif @if($car['transmission'])<div><dt>Cambio</dt><dd>{{ $car['transmission'] }}</dd></div>@endif @if($car['fuel'])<div><dt>Alimentazione</dt><dd>{{ $car['fuel'] }}</dd></div>@endif</dl>
                         <div class="amd-car-pickup">

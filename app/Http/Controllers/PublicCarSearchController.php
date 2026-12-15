@@ -112,14 +112,15 @@ class PublicCarSearchController extends Controller
                 $placeSearchError = $exception->getMessage();
             }
         }
-        $facets = (clone $scope)->with('vehicle.product')->get();
+        $products = (clone $scope)->with('vehicle.product')->get()->pluck('vehicle.product')->filter()->unique('id');
         $deliveries = PublicDeliveryLocation::available()->where('fixed_pickup_enabled', true)->when($preview && !$request->user()->hasRole('admin'),
             fn ($q) => $q->where('organization_id', $request->user()->organization_id));
         $places = PublicPickupPlace::whereIn('id', $deliveries->select('public_pickup_place_id'))
             ->orderBy('city')->orderBy('name')->get();
         $destinations = app(PublicPickupDirectory::class)->destinations();
         $matching = $searched && !$deliveryLookupNeeded ? $search->search($scope, \Illuminate\Support\Arr::except($filters, ['supplier'])) : collect();
-        $results = $search->cheapestPerProduct($matching, $filters['sort'] ?? 'price_asc');
+        $groupSegmentsByRenter = config('public_cars.group_segments_by_renter', false);
+        $results = $search->cheapestPerProduct($matching, $filters['sort'] ?? 'price_asc', $groupSegmentsByRenter);
         $perPage = (int) config('public_cars.per_page');
         $page = (int) ($filters['page'] ?? 1);
         $paginator = new LengthAwarePaginator($results->forPage($page, $perPage)->values(), $results->count(), $perPage, $page, [
@@ -129,13 +130,17 @@ class PublicCarSearchController extends Controller
         return response()->view('public-cars.index', [
             'preview' => $preview, 'routePrefix' => $preview ? 'public-cars.preview' : 'public-cars',
             'filters' => $filters, 'searched' => $searched, 'results' => $paginator,
+            'groupSegmentsByRenter' => $groupSegmentsByRenter,
             'deliveryPoint' => $deliveryPoint, 'deliveryLookupNeeded' => $deliveryLookupNeeded,
             'placeChoices' => $placeChoices, 'placeSearchError' => $placeSearchError, 'mapCenter' => $mapCenter,
             'places' => $places,
             'destinations' => $destinations,
             'selectedPlace' => $places->firstWhere('id', $filters['place_id'] ?? null),
             'cities' => $places->pluck('city')->filter()->unique(fn ($city) => mb_strtolower($city))->sort()->values(),
-            'segments' => $facets->pluck('vehicle.product.name')->filter()->unique(fn ($segment) => mb_strtolower($segment))->sort()->values(),
+            'publicProductNames' => $products->pluck('public_display_name', 'id'),
+            'segments' => $products->unique(fn ($product) => mb_strtolower($product->name))
+                ->mapWithKeys(fn ($product) => [$product->name => $product->public_display_name ?? $product->name])
+                ->sort(SORT_NATURAL | SORT_FLAG_CASE),
         ])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer')->header('X-Robots-Tag', 'noindex, follow');
     }
 

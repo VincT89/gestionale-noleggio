@@ -25,7 +25,7 @@ class VehicleProduct extends Model implements HasMedia
         'luxury' => 'Luxury / speciali — esclusi per i neopatentati',
     ];
 
-    protected $fillable = ['name', 'description', 'public_rental_category'];
+    protected $fillable = ['name', 'description', 'public_display_name', 'public_rental_category'];
 
     public function setNameAttribute(string $value): void
     {

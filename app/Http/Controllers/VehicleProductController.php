@@ -130,10 +130,19 @@ class VehicleProductController extends Controller
     {
         $name = $request->input('name');
         if (is_string($name)) $request->merge(['name' => Str::squish($name)]);
+        $displayName = $request->input('public_display_name');
+        if (is_string($displayName)) {
+            $displayName = Str::trim($displayName);
+            $request->merge(['public_display_name' => $displayName === '' ? null : $displayName]);
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'public_display_name' => ['nullable', 'string', 'max:120'],
             'public_rental_category' => ['nullable', Rule::in(array_keys(VehicleProduct::PUBLIC_RENTAL_CATEGORIES))],
+        ], [
+            'public_display_name.string' => 'Inserisci un nome da mostrare su AMD Rent.',
+            'public_display_name.max' => 'Il nome visualizzato su AMD Rent può contenere fino a 120 caratteri.',
         ]);
         validator(['name' => mb_strtolower($data['name'])], [
             'name' => [Rule::unique('vehicle_products', 'name_key')->ignore($product?->id)],

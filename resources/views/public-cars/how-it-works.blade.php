@@ -22,8 +22,8 @@
 <article class="amd-information">
     <h2 id="luoghi-e-disponibilita">Luoghi serviti e auto disponibili</h2>
     <p>Scegli il luogo, le date e gli orari. Per il ritiro personalizzato, attiva l’opzione nella ricerca e inserisci un indirizzo oppure il nome dell’hotel o del B&B con il comune. Dopo aver scelto l’auto, scegli un punto di riconsegna servito oppure richiedi un altro luogo, per esempio un aeroporto.</p>
-    <p>Vuoi ricevere l’auto in hotel? Conferma il punto di ritiro e scopri le auto che possono raggiungerti. Per ogni tipo di veicolo mostriamo la proposta disponibile al prezzo più basso per le tue date.</p>
-    <p>Filtra per tipo di veicolo, budget, numero di posti e cambio. Scegli l’auto, poi indica dove riconsegnarla: può essere un aeroporto o un altro indirizzo nella zona servita.</p>
+    <p>Vuoi ricevere l’auto in hotel? Conferma il punto di ritiro e scopri le auto che possono raggiungerti.</p>
+    <p>Filtra per budget, numero di posti e cambio. Scegli l’auto, poi indica dove riconsegnarla: può essere un aeroporto o un altro indirizzo nella zona servita.</p>
     <p>Controlla separatamente il luogo di ritiro e quello di riconsegna nel riepilogo. Date e orari sono riferiti all’Italia.</p>
     <p>Se scegli Bari Aeroporto, Bari Porto o Bari Stazione, dopo il pagamento trovi i recapiti del noleggiatore nella conferma. Sarà lui a contattarti per concordare il punto d’incontro.</p>
     <h2 id="prezzi-e-condizioni">Importi e condizioni prima di prenotare</h2>

@@ -105,10 +105,16 @@ class PublicCarSearchTest extends PublicCarsTestCase
 
     public function test_case_variants_share_a_filter_without_modifying_the_source_data(): void
     {
-        $segment = \App\Models\VehicleProduct::create(['name' => 'SUV', 'public_rental_category' => 'suv']);
+        $segment = \App\Models\VehicleProduct::create(['name' => 'SUV', 'public_display_name' => 'SUV da viaggio', 'public_rental_category' => 'suv']);
         $a = $this->offer(vehicle: ['segment' => 'SUV', 'vehicle_product_id' => $segment->id]);
         $b = $this->offer(2, vehicle: ['segment' => 'Suv', 'vehicle_product_id' => $segment->id]);
         $this->get($this->url(['city' => 'BARI', 'segment' => 'suv']))->assertOk()
+            ->assertViewHas('results', fn ($r) => $r->pluck('id')->all() === [$a->id])
+            ->assertDontSee('<select id="segment"', false)
+            ->assertSee('type="hidden" name="segment" value="suv"', false);
+        config()->set('public_cars.show_segment_filter', true);
+        $this->get($this->url(['city' => 'BARI', 'segment' => 'suv']))->assertOk()
+            ->assertSee('<select id="segment"', false)->assertSee('>SUV da viaggio</option>', false)
             ->assertViewHas('results', fn ($r) => $r->pluck('id')->all() === [$a->id])
             ->assertViewHas('segments', fn ($segments) => $segments->count() === 1);
         $this->assertSame('Suv', DB::table('vehicles')->where('id', 2)->value('segment'));

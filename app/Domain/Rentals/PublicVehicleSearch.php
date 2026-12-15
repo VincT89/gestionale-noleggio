@@ -171,12 +171,19 @@ class PublicVehicleSearch
     }
 
     /** Group only search results; checkout continues to resolve a concrete vehicle and pricelist. */
-    public function cheapestPerProduct(Collection $offers, string $sort = 'price_asc'): Collection
+    public function cheapestPerProduct(Collection $offers, string $sort = 'price_asc', bool $byRenter = false): Collection
     {
         // Pick the cheapest first, regardless of the customer's final display ordering.
-        $cheapest = $this->sortByPrice($offers, 'price_asc')->unique(fn (array $offer) =>
-            !empty($offer['is_demo']) ? 'demo:'.$offer['vehicle_id']
-                : ($offer['product_id'] !== null ? 'product:'.$offer['product_id'] : 'offer:'.$offer['id']));
+        $cheapest = $this->sortByPrice($offers, 'price_asc')->unique(function (array $offer) use ($byRenter) {
+            if (!empty($offer['is_demo'])) {
+                return 'demo:'.$offer['vehicle_id'];
+            }
+            if ($offer['product_id'] === null) {
+                return 'offer:'.$offer['id'];
+            }
+
+            return 'product:'.$offer['product_id'].($byRenter ? ':renter:'.$offer['supplier_id'] : '');
+        });
 
         return $this->sortByPrice($cheapest, $sort);
     }

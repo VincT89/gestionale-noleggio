@@ -16,18 +16,27 @@ class FleetProductsTest extends PublicCarsTestCase
     {
         $admin = $this->publisher();
         $this->actingAs($admin)->post(route('fleet-products.store'), [
-            'name' => '  Fiat   Panda ', 'description' => 'Gruppo dimostrativo', 'id' => 99999, 'created_by' => 99999,
+            'name' => '  Fiat   Panda ', 'public_display_name' => '  City car compatta  ',
+            'description' => 'Gruppo dimostrativo', 'id' => 99999, 'created_by' => 99999,
         ])->assertRedirect();
         $product = VehicleProduct::sole();
         $id = $product->id;
         $this->assertNotSame(99999, $id);
         $this->assertSame($admin->id, (int) $product->created_by);
         $this->assertSame('Fiat Panda', $product->name);
-        $this->get(route('fleet-products.edit', $product))->assertOk()->assertSee('ID segmento:')->assertSee('Fiat Panda');
+        $this->assertSame('City car compatta', $product->public_display_name);
+        $this->get(route('fleet-products.edit', $product))->assertOk()->assertSee('ID segmento:')->assertSee('Fiat Panda')
+            ->assertSee('Nome visualizzato su AMD Rent')->assertSee('City car compatta');
         $this->put(route('fleet-products.update', $product), ['id' => 99999, 'name' => 'Panda', 'description' => null])
             ->assertRedirect(route('fleet-products.edit', $product));
         $this->assertSame($id, $product->fresh()->id);
         $this->assertSame('Panda', $product->fresh()->name);
+        $this->assertSame('City car compatta', $product->fresh()->public_display_name);
+        $this->put(route('fleet-products.update', $product), ['name' => 'Panda', 'public_display_name' => str_repeat('a', 121)])
+            ->assertSessionHasErrors('public_display_name');
+        $this->put(route('fleet-products.update', $product), ['name' => 'Panda', 'public_display_name' => '  '])
+            ->assertRedirect(route('fleet-products.edit', $product));
+        $this->assertNull($product->fresh()->public_display_name);
         $this->assertDatabaseCount('vehicle_products', 1);
     }
 
