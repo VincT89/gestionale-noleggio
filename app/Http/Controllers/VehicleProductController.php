@@ -7,9 +7,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use League\Flysystem\FilesystemException;
+use Spatie\MediaLibrary\MediaCollections\Exceptions\FileCannotBeAdded;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class VehicleProductController extends Controller
 {
@@ -43,8 +48,15 @@ class VehicleProductController extends Controller
             'members_q' => ['nullable', 'string', 'max:120'],
         ]);
 
+        $photo = $product->getFirstMedia('segment_photo');
+        $stream = $photo ? $this->openPhoto($photo) : null;
+        $photoAvailable = is_resource($stream);
+        if ($photoAvailable) fclose($stream);
+
         return view('fleet-products.edit', [
             'product' => $product,
+            'photoAvailable' => $photoAvailable,
+            'photoMissing' => $photo !== null && !$photoAvailable,
             'members' => $this->filterVehicles($product->vehicles()->withTrashed()->getQuery(), $filters['members_q'] ?? '')
                 ->orderBy('plate')->orderBy('id')->paginate(25, ['*'], 'members_page')->withQueryString(),
             'candidates' => $this->filterVehicles(Vehicle::whereNull('vehicle_product_id'), $filters['q'] ?? '')
@@ -63,11 +75,64 @@ class VehicleProductController extends Controller
 
     public function photo(Request $request, VehicleProduct $product)
     {
-        $data = $request->validate(['segment_photo' => ['required', 'file', 'image', 'mimes:jpeg,png,webp', 'max:5120']]);
+        $data = $request->validateWithBag('segmentPhoto', [
+            'segment_photo' => ['bail', 'required', 'file', 'image', 'mimes:jpeg,png,webp', 'max:5120'],
+        ], [
+            'segment_photo.required' => 'Scegli una foto da caricare.',
+            'segment_photo.uploaded' => 'Il caricamento è stato interrotto. Verifica che la foto pesi al massimo 5 MB e riprova.',
+            'segment_photo.image' => 'Scegli una foto in formato JPG, PNG o WebP.',
+            'segment_photo.mimes' => 'Scegli una foto in formato JPG, PNG o WebP.',
+            'segment_photo.max' => 'La foto supera il limite di 5 MB. Scegli un file più piccolo.',
+        ]);
         $file = $data['segment_photo'];
-        $product->addMedia($file)->usingFileName(Str::uuid().'.'.$file->extension())->toMediaCollection('segment_photo');
+        $redirect = redirect()->route('fleet-products.edit', $product);
 
-        return redirect()->route('fleet-products.edit', $product)->with('status', 'Foto del segmento aggiornata.');
+        try {
+            $photo = $product->addMedia($file)->usingFileName(Str::uuid().'.'.$file->extension())->toMediaCollection('segment_photo');
+        } catch (FileCannotBeAdded | FilesystemException | InvalidArgumentException $exception) {
+            report($exception);
+            return $redirect->withErrors(['segment_photo' => 'ERA non è riuscita a salvare la foto del segmento. Riprova.'], 'segmentPhoto');
+        }
+
+        $stream = $this->openPhoto($photo);
+        if (!is_resource($stream)) {
+            return $redirect->withErrors(['segment_photo' => 'ERA non riesce a leggere la foto appena caricata. Prova a caricarla di nuovo.'], 'segmentPhoto');
+        }
+        fclose($stream);
+
+        return $redirect->with('status', 'Foto del segmento aggiornata.');
+    }
+
+    public function showPhoto(VehicleProduct $product)
+    {
+        $photo = $product->getFirstMedia('segment_photo');
+        $stream = $photo ? $this->openPhoto($photo) : null;
+        abort_unless(is_resource($stream), 404);
+
+        return response()->stream(static function () use ($stream) {
+            try {
+                fpassthru($stream);
+            } finally {
+                fclose($stream);
+            }
+        }, 200, [
+            'Content-Type' => $photo->mime_type,
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /** @return resource|null */
+    private function openPhoto(Media $photo)
+    {
+        if (!in_array($photo->mime_type, VehicleProduct::PHOTO_MIME_TYPES, true)) return null;
+
+        try {
+            return Storage::disk($photo->disk)->readStream($photo->getPathRelativeToRoot());
+        } catch (FilesystemException | InvalidArgumentException $exception) {
+            report($exception);
+            return null;
+        }
     }
 
     public function attach(Request $request, VehicleProduct $product)

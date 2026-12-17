@@ -21,7 +21,6 @@
     @php
         $service = $base['service'];
         $origin = $base['origin'];
-        $fee = $service?->custom_delivery_fee_cents;
         $enabled = $service?->is_active && $service?->custom_delivery_enabled;
     @endphp
     <form method="post" action="{{ route('public-deliveries.radius') }}" class="amr-form mt-4">
@@ -36,15 +35,11 @@
             <label for="radius-city">Città della sede</label>
             <input id="radius-city" class="app-field" name="city" maxlength="128" required value="{{ old('city') }}">
         @endif
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div><label class="block mb-2" for="radius-km">Raggio massimo (km)</label>
-                <input class="app-field w-full" id="radius-km" type="number" step="0.01" min="0.01" max="999999.99" required name="delivery_radius_km" value="{{ old('delivery_radius_km', $service?->delivery_radius_km) }}">
-            </div>
-            <div><label class="block mb-2" for="radius-fee">Prezzo di consegna e ritiro (€ IVA inclusa)</label>
-                <input class="app-field w-full" id="radius-fee" type="number" step="0.01" min="0" max="100000" required name="custom_delivery_fee" value="{{ old('custom_delivery_fee', $fee === null ? '' : $fee / 100) }}">
-            </div>
+        <div class="sm:max-w-sm">
+            <label class="block mb-2" for="radius-km">Raggio massimo (km)</label>
+            <input class="app-field w-full" id="radius-km" type="number" step="0.01" min="0.01" max="999999.99" required name="delivery_radius_km" value="{{ old('delivery_radius_km', $service?->delivery_radius_km) }}">
         </div>
-        <p>La distanza è calcolata in linea d’aria dalla partenza scelta. Il prezzo copre consegna e ritiro. Inserisci 0 se il servizio è gratuito.</p>
+        @include('public-cars.partials.delivery-price-settings', ['pricingService' => $service, 'priceId' => 'radius-fee', 'restorePriceInput' => old('base') === $baseKey])
         <label for="radius-terms">Note sulla zona servita (facoltative)</label>
         <textarea id="radius-terms" class="app-field" name="delivery_area" rows="2" maxlength="500">{{ old('delivery_area', $service?->delivery_area) }}</textarea>
         @if($enabled)<p><strong>Raggio attivo</strong> per {{ $base['label'] }}.</p>@endif

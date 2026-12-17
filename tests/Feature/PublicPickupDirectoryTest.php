@@ -197,6 +197,26 @@ class PublicPickupDirectoryTest extends PublicBookingTestCase
             ->assertViewHas('filters', fn ($filters) => $filters['place_id'] === $airport->id);
     }
 
+    public function test_fixed_airport_handback_only_charges_the_kilometre_fee_for_address_delivery(): void
+    {
+        $this->offer();
+        $airport = $this->landmark(1, 'Punto aeroporto dimostrativo');
+        Location::findOrFail(1)->update(['lat' => 41.12, 'lng' => 16.86]);
+        $airport->deliveries()->sole()->update(['custom_delivery_enabled' => true, 'delivery_origin_location_id' => 1,
+            'delivery_radius_km' => 20, 'custom_delivery_rate_per_km_cents' => 150]);
+
+        $this->startSession();
+        $point = app(\App\Services\Geocoding\PlaceSelection::class)->issue([
+            ['label' => 'Indirizzo dimostrativo, Bari', 'lat' => 41.165, 'lng' => 16.86],
+        ])[0];
+        $filters = $this->period(['request_delivery' => 1, 'delivery_address' => $point['label'],
+            'delivery_place' => $point['token'], 'pickup_group' => 'bari-airport']);
+        $offer = $this->get(route('public-cars.index', $filters))->assertOk()->viewData('results')->sole();
+        $this->assertSame(750, $offer['delivery_fee_cents']);
+        $this->assertEquals(5, $offer['delivery_pricing']['distance_km']);
+        $this->assertSame($airport->id, $offer['place_id']);
+    }
+
     public function test_renter_can_configure_each_bari_area_and_disable_their_own_pickup_points(): void
     {
         $this->offer(1, organization: 2);

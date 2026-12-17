@@ -110,13 +110,13 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
         return $service;
     }
 
-    private function trip(bool $withReturn = false, float $returnLat = 41.14): array
+    private function trip(bool $withReturn = false, float $returnLat = 41.14, float $pickupLat = 41.12): array
     {
         Http::preventStrayRequests();
         Http::fake();
         $this->startSession();
         $pickup = app(PlaceSelection::class)->issue([
-            ['label' => 'Hotel dimostrativo, indirizzo di prova', 'lat' => 41.12, 'lng' => 16.86, 'source' => 'map'],
+            ['label' => 'Hotel dimostrativo, indirizzo di prova', 'lat' => $pickupLat, 'lng' => 16.86, 'source' => 'map'],
         ])[0];
         $filters = $this->period(['request_delivery' => 1, 'delivery_address' => $pickup['label'], 'delivery_place' => $pickup['token']]);
         if ($withReturn) {
@@ -203,6 +203,78 @@ class PublicSegmentJourneyTest extends PublicBookingTestCase
         $service->update(['custom_delivery_fee_cents' => 0]);
         $this->get(route('public-cars.index', $filters))->assertOk()
             ->assertViewHas('results', fn ($cars) => $cars->first()['total_cents'] === 9000);
+    }
+
+    public function test_search_compares_the_actual_fee_for_the_requested_addresses_across_delivery_bases(): void
+    {
+        $perKm = $this->car(1, 1, 3000, null);
+        $perKm->update(['custom_delivery_rate_per_km_cents' => 150]);
+        $secondOrigin = Location::create(['organization_id' => 1, 'name' => 'Partenza alternativa',
+            'city' => 'Bari', 'lat' => 41.14, 'lng' => 16.86]);
+        $fixed = PublicDeliveryLocation::forLocation($secondOrigin);
+        $fixed->update(['custom_delivery_enabled' => true, 'delivery_origin_location_id' => $secondOrigin->id,
+            'delivery_radius_km' => 20, 'custom_delivery_fee_cents' => 1900]);
+
+        /** The example points are approximately 5.00 km and 10.00 km from the first origin. */
+        $sameAddress = $this->get(route('public-cars.index', $this->trip(pickupLat: 41.165)))->assertOk()->viewData('results')->sole();
+        $this->assertSame($perKm->id, $sameAddress['delivery_service_id']);
+        $this->assertSame(1500, $sameAddress['delivery_fee_cents']);
+        $this->assertSame(10500, $sameAddress['total_cents']);
+
+        $differentAddresses = $this->trip(true, 41.20993, 41.165);
+        $offer = $this->get(route('public-cars.index', $differentAddresses))->assertOk()->viewData('results')->sole();
+        $this->assertSame($fixed->id, $offer['delivery_service_id']);
+        $this->assertSame(1900, $offer['delivery_fee_cents']);
+
+        $fixed->update(['custom_delivery_enabled' => false]);
+        $offer = $this->get(route('public-cars.index', $differentAddresses))->assertOk()->viewData('results')->sole();
+        $this->assertSame(2250, $offer['delivery_fee_cents']);
+        $this->assertSame(11250, $offer['total_cents']);
+        $this->assertSame(150, $offer['delivery_pricing']['rate_cents']);
+        $this->assertEquals(5, $offer['delivery_pricing']['pickup_distance_km']);
+        $this->assertEquals(10, $offer['delivery_pricing']['return_distance_km']);
+        $perKm->update(['delivery_radius_km' => 9]);
+        $this->get(route('public-cars.index', $differentAddresses))->assertOk()->assertViewHas('results', fn ($rows) => $rows->isEmpty());
+    }
+
+    public function test_changed_per_km_rate_invalidates_an_open_request_and_preserves_a_confirmed_proposal(): void
+    {
+        $service = $this->car(1, 1, 3000, null);
+        $service->update(['custom_delivery_rate_per_km_cents' => 150]);
+        $filters = $this->trip(true, 41.20993, 41.165);
+        $form = $this->form($filters);
+        $service->update(['custom_delivery_rate_per_km_cents' => 200]);
+        $this->post(route('public-cars.booking.store', 1), $form)->assertSessionHasErrors('booking');
+        $this->assertDatabaseCount('amd_rent_enquiries', 0);
+
+        $form = $this->form($filters);
+        $this->post(route('public-cars.booking.store', 1), $form)->assertStatus(303)->assertSessionHasNoErrors();
+        $case = AmdRentEnquiry::sole();
+        $this->assertSame(3000, $case->delivery_fee_cents);
+        $this->assertSame(200, $case->booking_context['car']['delivery_pricing']['rate_cents']);
+
+        $this->actingAs($this->publisher())->put(route('amd-rent.enquiries.update', $case), [
+            'revision' => $case->revision, 'status' => 'quoted', 'delivery_fee' => 30,
+            'quote_valid_until' => now()->addDay()->toDateString(), 'confirm_custom_return' => 1,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $service->update(['custom_delivery_rate_per_km_cents' => 300]);
+        $this->get(route('public-cars.index', $filters))->assertOk()
+            ->assertViewHas('results', fn ($rows) => $rows->sole()['delivery_fee_cents'] === 4500);
+        $checkout = $this->post(URL::signedRoute('public-enquiries.accept', ['reference' => $case->reference]), ['accept_quote' => 1])
+            ->assertOk()->assertSee('15,00 km × 2,00 €/km in linea d’aria');
+        $car = $checkout->viewData('car');
+        $this->assertSame(3000, $car['delivery_fee_cents']);
+        $this->assertSame(12000, $car['total_cents']);
+        $this->assertSame(200, $car['delivery_pricing']['rate_cents']);
+        $this->assertSame(1200, DeliveryQuotes::onlineDue($car));
+
+        $this->post(route('public-cars.booking.store', 1), array_replace($form, $checkout->viewData('filters'), [
+            'request_delivery' => 0, 'request_custom_return' => 0, 'checkout_token' => $checkout->viewData('checkoutToken'),
+        ]))->assertStatus(303)->assertSessionHasNoErrors();
+        $booking = PublicBooking::sole();
+        $this->assertSame(3000, $booking->delivery_fee_cents);
+        $this->assertSame(1200, $booking->online_due_cents);
+        $this->assertSame(200, $booking->quote_snapshot['delivery_pricing']['rate_cents']);
     }
 
     public function test_return_outside_service_area_offers_same_segment_alternative_without_substitution(): void

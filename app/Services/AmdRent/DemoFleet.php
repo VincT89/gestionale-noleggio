@@ -225,15 +225,18 @@ class DemoFleet
                 continue;
             }
             $origin = $locations->get($delivery->delivery_origin_location_id);
+            $rate = $delivery->custom_delivery_rate_per_km_cents;
+            $price = $rate ?? $delivery->custom_delivery_fee_cents;
             if ($delivery->custom_delivery_enabled && (!$origin || (int) $origin->organization_id !== (int) $delivery->organization_id
                 || !is_numeric($origin->lat) || !is_numeric($origin->lng) || abs((float) $origin->lat) > 90 || abs((float) $origin->lng) > 180
-                || (float) $delivery->delivery_radius_km <= 0 || $delivery->custom_delivery_fee_cents === null || $delivery->custom_delivery_fee_cents < 0)) {
+                || (float) $delivery->delivery_radius_km <= 0 || $price === null || $price < 0)) {
                 $plan['errors'][] = "Luogo servito {$delivery->id}: copertura o prezzo della consegna a domicilio incompleti.";
             }
             $plan['deliveries']['service'.$delivery->id] = [
                 'source_location' => $location->id, 'source_origin' => $origin?->id,
                 'place' => $delivery->place->only(['name', 'city', 'kind', 'address_line', 'country_code']),
-                'attributes' => $delivery->only(self::DELIVERY_FIELDS),
+                'attributes' => $delivery->only(self::DELIVERY_FIELDS)
+                    + ($rate === null ? [] : ['custom_delivery_rate_per_km_cents' => $rate]),
             ];
             $covered[$location->id] = true;
         }

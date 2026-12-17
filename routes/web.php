@@ -74,6 +74,7 @@ Route::middleware([
         Route::post('/', [VehicleProductController::class, 'store'])->name('store');
         Route::get('/{product}', [VehicleProductController::class, 'edit'])->whereNumber('product')->name('edit');
         Route::put('/{product}', [VehicleProductController::class, 'update'])->whereNumber('product')->name('update');
+        Route::get('/{product}/foto', [VehicleProductController::class, 'showPhoto'])->whereNumber('product')->name('photo.show');
         Route::post('/{product}/foto', [VehicleProductController::class, 'photo'])->whereNumber('product')->name('photo');
         Route::post('/{product}/auto', [VehicleProductController::class, 'attach'])->whereNumber('product')->name('attach');
         Route::delete('/{product}/auto/{vehicle}', [VehicleProductController::class, 'detach'])

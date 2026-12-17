@@ -7,8 +7,28 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PublicDeliveryLocation extends Model
 {
-    protected $fillable = ['organization_id', 'public_pickup_place_id', 'location_id', 'is_active', 'fixed_pickup_enabled', 'custom_delivery_enabled', 'delivery_area', 'delivery_origin_location_id', 'delivery_radius_km', 'custom_delivery_fee_cents'];
-    protected $casts = ['is_active' => 'boolean', 'fixed_pickup_enabled' => 'boolean', 'custom_delivery_enabled' => 'boolean', 'delivery_radius_km' => 'decimal:2', 'custom_delivery_fee_cents' => 'integer'];
+    public const PRICING_FIXED = 'fixed';
+
+    public const PRICING_PER_KM = 'per_km';
+
+    protected $fillable = ['organization_id', 'public_pickup_place_id', 'location_id', 'is_active', 'fixed_pickup_enabled', 'custom_delivery_enabled', 'delivery_area', 'delivery_origin_location_id', 'delivery_radius_km', 'custom_delivery_fee_cents', 'custom_delivery_rate_per_km_cents'];
+    protected $casts = ['is_active' => 'boolean', 'fixed_pickup_enabled' => 'boolean', 'custom_delivery_enabled' => 'boolean', 'delivery_radius_km' => 'decimal:2', 'custom_delivery_fee_cents' => 'integer', 'custom_delivery_rate_per_km_cents' => 'integer'];
+
+    public function deliveryPricingMode(): string
+    {
+        return $this->custom_delivery_rate_per_km_cents === null ? self::PRICING_FIXED : self::PRICING_PER_KM;
+    }
+
+    public function deliveryPriceAttributes(string $mode, ?float $price): array
+    {
+        $cents = $price === null ? null : (int) round($price * 100);
+        if ($mode === self::PRICING_PER_KM) {
+            return ['custom_delivery_rate_per_km_cents' => $cents, 'custom_delivery_fee_cents' => null];
+        }
+
+        return ['custom_delivery_fee_cents' => $cents]
+            + ($this->custom_delivery_rate_per_km_cents === null ? [] : ['custom_delivery_rate_per_km_cents' => null]);
+    }
 
     public function place(): BelongsTo { return $this->belongsTo(PublicPickupPlace::class, 'public_pickup_place_id'); }
     public function location(): BelongsTo { return $this->belongsTo(Location::class); }

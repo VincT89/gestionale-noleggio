@@ -25,6 +25,10 @@ class DeliveryQuotes
         $result = array_replace($car, $return, ['rental_total_cents' => $base, 'total_cents' => $base + $fee,
             'delivery_fee_cents' => $fee, 'delivery_address' => $case->delivery_address,
             'delivery_request_id' => $case->id, 'delivery_revision' => $case->revision]);
+        unset($result['delivery_pricing']);
+        if ($pricing = self::agreedDeliveryPricing($context['car'], $fee)) {
+            $result['delivery_pricing'] = $pricing;
+        }
         if (isset($context['car']['commission_bps'])) {
             $result['commission_bps'] = $result['delivery_commission_bps'] = (int) $context['car']['commission_bps'];
         } else {
@@ -63,6 +67,13 @@ class DeliveryQuotes
     {
         $extras = BookingOptions::total($requestedCar['selected_extras'] ?? []) + ($requestedCar['mileage_selection']['total_cents'] ?? 0);
         return ($requestedCar['rental_total_cents'] ?? ($requestedCar['total_cents'] - $extras)) + $fee + $extras;
+    }
+
+    public static function agreedDeliveryPricing(array $requestedCar, ?int $fee): ?array
+    {
+        /** Il calcolo originale corrisponde al supplemento solo se l’importo coincide. */
+        return $fee !== null && ($requestedCar['delivery_fee_cents'] ?? null) === $fee
+            ? ($requestedCar['delivery_pricing'] ?? null) : null;
     }
 
     public static function onlineDue(array $car): int

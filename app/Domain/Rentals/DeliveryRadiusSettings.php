@@ -92,11 +92,12 @@ class DeliveryRadiusSettings
                     ['location_id' => $origin->id, 'fixed_pickup_enabled' => false]);
             }
             if ($service->exists && !$service->is_active) $service->fixed_pickup_enabled = false;
+            $mode = $data['delivery_pricing_mode'] ?? PublicDeliveryLocation::PRICING_FIXED;
+            $price = $mode === PublicDeliveryLocation::PRICING_PER_KM ? $data['custom_delivery_rate_per_km'] : $data['custom_delivery_fee'];
             $service->fill(['is_active' => true, 'custom_delivery_enabled' => true,
                 'delivery_origin_location_id' => $origin->id, 'delivery_radius_km' => $data['delivery_radius_km'],
-                'custom_delivery_fee_cents' => (int) round($data['custom_delivery_fee'] * 100),
                 'delivery_area' => $data['delivery_area'] ?? 'Entro '.$data['delivery_radius_km'].' km da '.$origin->name,
-            ])->save();
+            ] + $service->deliveryPriceAttributes($mode, (float) $price))->save();
         }, 3);
     }
 

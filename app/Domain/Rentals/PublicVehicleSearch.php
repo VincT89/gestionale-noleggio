@@ -13,6 +13,8 @@ use Illuminate\Support\Collection;
 
 class PublicVehicleSearch
 {
+    private const MAX_DELIVERY_FEE_CENTS = 10_000_000;
+
     public function __construct(
         private VehicleAvailabilityService $availability,
         private VehiclePricingService $pricing,
@@ -38,14 +40,22 @@ class PublicVehicleSearch
             $returnPoint = app(PlaceSelection::class)->resolve($filters['return_place'], $filters['return_address'] ?? null, 'public-return');
             if (!$returnPoint) return collect();
         }
-        $deliveries = $this->deliveryOptions($filters, $point, $returnPoint);
+        $approvedFee = $filters['approved_delivery_fee_cents'] ?? null;
+        $standardReturn = empty($filters['request_custom_return']) && $this->hasFixedReturn($filters);
+        $deliveries = $this->deliveryOptions($filters, $point, $returnPoint)
+            ->map(function (PublicDeliveryLocation $delivery) use ($point, $returnPoint, $standardReturn, $approvedFee) {
+                $quote = $point
+                    ? $this->addressDeliveryQuote($delivery, $returnPoint !== null, $standardReturn, $approvedFee)
+                    : ['fee_cents' => 0];
+
+                return $quote === null ? null : $quote + ['service' => $delivery];
+            })->filter();
         if ($point) {
-            $deliveries = $deliveries->filter(fn ($delivery) => $delivery->custom_delivery_fee_cents !== null
-                || isset($filters['approved_delivery_fee_cents']))
-                ->sort(fn ($a, $b) => ($a->custom_delivery_fee_cents <=> $b->custom_delivery_fee_cents)
-                    ?: ($a->distance_km <=> $b->distance_km) ?: ($a->id <=> $b->id));
+            $feeOrder = fn (array $quote) => $approvedFee === null ? $quote['fee_cents'] : $quote['service']->custom_delivery_fee_cents;
+            $deliveries = $deliveries->sort(fn ($a, $b) => ($feeOrder($a) <=> $feeOrder($b))
+                ?: ($a['service']->distance_km <=> $b['service']->distance_km) ?: ($a['service']->id <=> $b['service']->id));
         }
-        $deliveries = $deliveries->unique('organization_id')->keyBy('organization_id');
+        $deliveries = $deliveries->unique('service.organization_id')->keyBy('service.organization_id');
         $query->whereIn('renter_org_id', $deliveries->keys());
         if (!empty($filters['exclude'])) $query->whereNotIn('id', array_map('intval', explode(',', $filters['exclude'])));
         if (!empty($filters['supplier'])) $query->where('renter_org_id', $filters['supplier']);
@@ -93,12 +103,13 @@ class PublicVehicleSearch
                     || $pricelist->extra_km_cents === null) continue;
             }
             $quote = $this->pricing->quote($pricelist, $start, $end);
-            $delivery = $deliveries->get($pricelist->renter_org_id);
+            $deliveryQuote = $deliveries->get($pricelist->renter_org_id);
+            $delivery = $deliveryQuote['service'];
             if (DemoMap::isDelivery($delivery) && !DemoMap::isVehicle($pricelist->vehicle, $pricelist->renter_org_id)) continue;
-            $fee = $point ? (int) ($filters['approved_delivery_fee_cents'] ?? $delivery->custom_delivery_fee_cents) : 0;
+            $fee = $deliveryQuote['fee_cents'];
             if ($quote['total'] < 0) continue;
-            $result = $this->present($pricelist, $quote, $deliveries->get($pricelist->renter_org_id));
-            if ($point && (!empty($filters['request_custom_return']) || (empty($filters['place_id']) && empty($filters['pickup_group']) && empty($filters['city'])))) {
+            $result = $this->present($pricelist, $quote, $delivery);
+            if ($point && !$standardReturn) {
                 /** A radius centre is not an appointment when the customer requests delivery and return at an address. */
                 unset($result['standard_pickup_area']);
             }
@@ -116,6 +127,7 @@ class PublicVehicleSearch
                 $result += ['delivery_destination' => $point, 'delivery_distance_km' => $delivery->distance_km,
                     'delivery_origin_name' => $delivery->origin->name,
                     'rental_total_cents' => $result['total_cents'], 'delivery_fee_cents' => $fee, 'delivery_service_id' => $delivery->id];
+                if (isset($deliveryQuote['pricing'])) $result['delivery_pricing'] = $deliveryQuote['pricing'];
                 $result['total_cents'] += $fee;
                 if ($returnPoint) $result['return_destination'] = $returnPoint;
             }
@@ -125,6 +137,33 @@ class PublicVehicleSearch
         }
 
         return $this->sortByPrice($results, $filters['sort'] ?? 'price_asc');
+    }
+
+    private function addressDeliveryQuote(PublicDeliveryLocation $delivery, bool $differentReturn, bool $standardReturn, ?int $approvedFee): ?array
+    {
+        if ($approvedFee !== null) return ['fee_cents' => $approvedFee];
+
+        $rate = $delivery->custom_delivery_rate_per_km_cents;
+        if ($rate === null) {
+            return $delivery->custom_delivery_fee_cents === null ? null : ['fee_cents' => (int) $delivery->custom_delivery_fee_cents];
+        }
+
+        $pickupDistance = $delivery->distance_km;
+        $returnDistance = $standardReturn ? 0.0 : ($differentReturn ? $delivery->return_distance_km : $pickupDistance);
+        if ($rate < 0 || $pickupDistance === null || $returnDistance === null) return null;
+
+        /** Use the same two-decimal distances shown to the customer, then round the total price once. */
+        $pickupHundredths = (int) round($pickupDistance * 100);
+        $returnHundredths = (int) round($returnDistance * 100);
+        $totalHundredths = $pickupHundredths + $returnHundredths;
+        $fee = intdiv($rate * $totalHundredths + 50, 100);
+        if ($fee > self::MAX_DELIVERY_FEE_CENTS) return null;
+
+        return ['fee_cents' => $fee, 'pricing' => [
+            'mode' => 'per_km', 'rate_cents' => $rate, 'standard_return' => $standardReturn,
+            'pickup_distance_km' => $pickupHundredths / 100.0, 'return_distance_km' => $returnHundredths / 100.0,
+            'distance_km' => $totalHundredths / 100.0,
+        ]];
     }
 
     /** Return choices use the same active services and geographic coverage as the search. */
@@ -137,9 +176,16 @@ class PublicVehicleSearch
 
         $coverage = app(DeliveryCoverage::class);
         $services = (clone $available)->where('custom_delivery_enabled', true)->get();
-        if ($returnPoint) $services = $services->filter(fn ($service) => $coverage->covers($service, $returnPoint));
+        if ($returnPoint) {
+            $services = $services->filter(function (PublicDeliveryLocation $service) use ($coverage, $returnPoint) {
+                if (!$coverage->covers($service, $returnPoint)) return false;
+                /** Keep the return leg before ranking the same service by outward distance. */
+                $service->setAttribute('return_distance_km', $service->distance_km);
+                return true;
+            });
+        }
         if ($point) $services = $coverage->rank($services, $point);
-        $hasFixedReturn = !empty($filters['place_id']) || !empty($filters['pickup_group']) || !empty($filters['city']);
+        $hasFixedReturn = $this->hasFixedReturn($filters);
         if (!empty($filters['request_custom_return']) || (!$listReturns && !$hasFixedReturn) || $services->isEmpty()) return $services;
 
         /** A previously quoted hotel request keeps its agreed return point while its delivery service is active. */
@@ -159,6 +205,11 @@ class PublicVehicleSearch
             }
         }
         return $options;
+    }
+
+    private function hasFixedReturn(array $filters): bool
+    {
+        return !empty($filters['place_id']) || !empty($filters['pickup_group']) || !empty($filters['city']);
     }
 
     private function matchPlace(Builder $query, array $filters): Builder

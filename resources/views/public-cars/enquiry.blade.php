@@ -21,6 +21,10 @@
 @include('public-cars.partials.selected-map-point', ['point' => $case->booking_context['delivery_destination'] ?? null])
 @include('public-cars.partials.selected-map-point', ['point' => $case->booking_context['return_destination'] ?? null, 'pointType' => 'return'])
 @include('public-cars.partials.agreed-options', ['terms' => $case->booking_context['car']])
+@if($pricing = \App\Services\AmdRent\DeliveryQuotes::agreedDeliveryPricing($case->booking_context['car'], $case->delivery_fee_cents))
+    <p>{{ $pricing['standard_return'] ? 'Consegna a indirizzo' : 'Consegna e ritiro a indirizzo' }}
+       <strong>{{ $money($case->delivery_fee_cents) }}</strong> · @include('public-cars.partials.delivery-price-breakdown', ['pricing' => $pricing])</p>
+@endif
 @if($case->public_booking_id)<p><a class="amd-button" href="{{ $case->booking->confirmationUrl() }}">Apri la prenotazione</a></p>
 @if(app(\App\Services\AmdRent\DeliveryBookingRecovery::class)->canReopen($case))
 <p>Il pagamento della prenotazione precedente non è stato avviato oppure è scaduto. Puoi riaprire questa richiesta conservando la proposta di consegna e la sua scadenza. Prezzo e disponibilità saranno ricontrollati prima di un nuovo pagamento.</p>

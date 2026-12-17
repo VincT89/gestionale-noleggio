@@ -377,4 +377,42 @@ class PublicGeographicPickupTest extends PublicBookingTestCase
         $this->put(route('public-deliveries.radius'), $form)->assertSessionHasErrors('base');
         $this->assertSame('2.00', $port->fresh()->delivery_radius_km);
     }
+
+    public function test_kilometre_pricing_is_saved_after_geocoding_and_can_be_replaced_with_a_fixed_package(): void
+    {
+        $this->actingAs($this->publisher(2, 'renter'));
+        $url = route('public-deliveries.radius');
+        Http::fake(['*' => Http::response([$this->responsePlace('Sede artificiale, Bari, Italia', 41.125)])]);
+        $form = ['organization_id' => 2, 'base' => 'office', 'address_line' => 'Via artificiale 10', 'city' => 'Bari',
+            'delivery_radius_km' => '12.50', 'delivery_pricing_mode' => 'per_km'];
+        $this->put($url, $form)->assertSessionHasErrors('custom_delivery_rate_per_km');
+        $this->put($url, $form + ['custom_delivery_rate_per_km' => '1.999'])
+            ->assertSessionHasErrors('custom_delivery_rate_per_km');
+
+        $form += ['custom_delivery_rate_per_km' => '1.50'];
+        $choices = $this->put($url, $form)->assertOk()->assertViewHas('fields', fn (array $fields) =>
+            $fields['delivery_pricing_mode'] === 'per_km' && $fields['custom_delivery_rate_per_km'] === '1.50')->viewData('choices');
+        $this->put($url, $form + ['origin_choice' => $choices[0]['token']])->assertRedirect()->assertSessionHasNoErrors();
+        $office = PublicDeliveryLocation::sole();
+        $this->assertSame(150, $office->custom_delivery_rate_per_km_cents);
+        $this->assertNull($office->custom_delivery_fee_cents);
+        $this->assertFalse($office->fixed_pickup_enabled);
+
+        $this->put($url, array_replace($form, ['delivery_pricing_mode' => 'fixed', 'custom_delivery_fee' => '22.00']))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(2200, $office->fresh()->custom_delivery_fee_cents);
+        $this->assertNull($office->fresh()->custom_delivery_rate_per_km_cents);
+
+        $legacy = PublicDeliveryLocation::forLocation($office->origin);
+        $updateUrl = route('public-deliveries.update', $legacy);
+        $editable = ['is_active' => 1, 'custom_delivery_enabled' => 1, 'delivery_area' => 'Zona artificiale',
+            'delivery_origin_location_id' => $office->origin->id, 'delivery_radius_km' => '12.50', 'delivery_pricing_mode' => 'per_km'];
+        $this->put($updateUrl, $editable + ['custom_delivery_rate_per_km' => '1.75'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(175, $legacy->fresh()->custom_delivery_rate_per_km_cents);
+        $this->assertNull($legacy->fresh()->custom_delivery_fee_cents);
+        $this->put($updateUrl, array_replace($editable, ['delivery_pricing_mode' => 'fixed', 'custom_delivery_fee' => '0.00']))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(0, $legacy->fresh()->custom_delivery_fee_cents);
+        $this->assertNull($legacy->fresh()->custom_delivery_rate_per_km_cents);
+    }
 }

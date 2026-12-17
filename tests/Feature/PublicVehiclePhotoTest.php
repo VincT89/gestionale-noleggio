@@ -31,17 +31,58 @@ class PublicVehiclePhotoTest extends PublicCarsTestCase
         $segment = $first->vehicle->product;
         $second = $this->offer(2, vehicle: ['vehicle_product_id' => $segment->id]);
         $url = route('fleet-products.photo', $segment);
+        $preview = route('fleet-products.photo.show', $segment);
+        $this->get($preview)->assertRedirect(route('login'));
         $this->actingAs($this->publisher())->postJson($url, ['segment_photo' => UploadedFile::fake()->createWithContent('note.txt', 'test')])
             ->assertUnprocessable()->assertJsonValidationErrors('segment_photo');
         $this->post($url, ['segment_photo' => UploadedFile::fake()->createWithContent('segmento.png', $this->png())])
             ->assertSessionHasNoErrors()->assertRedirect(route('fleet-products.edit', $segment));
         $this->assertCount(1, $segment->fresh()->getMedia('segment_photo'));
+        $this->get(route('fleet-products.edit', $segment))->assertOk()->assertSee('src="'.$preview, false);
+        $response = $this->get($preview)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertSame($this->png(), $response->streamedContent());
         foreach ([$first, $second] as $offer) {
             $response = $this->get(route('public-cars.photo', $offer->pricelist_id))->assertOk()->assertHeader('Content-Type', 'image/png');
             $this->assertSame($this->png(), $response->streamedContent());
             $this->get(route('public-cars.show', ['pricelist' => $offer->pricelist_id] + $this->period()))
                 ->assertOk()->assertSee('o similari');
         }
+    }
+
+    public function test_admin_is_told_when_the_registered_segment_photo_cannot_be_read(): void
+    {
+        config(['filesystems.default' => 'public']);
+        $segment = $this->offer()->vehicle->product;
+        $edit = route('fleet-products.edit', $segment);
+        $preview = route('fleet-products.photo.show', $segment);
+        $this->actingAs($this->publisher())
+            ->post(route('fleet-products.photo', $segment), ['segment_photo' => UploadedFile::fake()->createWithContent('segmento.png', $this->png())])
+            ->assertSessionHasNoErrors()->assertRedirect($edit);
+        $photo = $segment->fresh()->getFirstMedia('segment_photo');
+        Storage::disk($photo->disk)->delete($photo->getPathRelativeToRoot());
+
+        $this->get($edit)->assertOk()
+            ->assertSee('La foto è registrata, ma ERA non riesce a leggere il file.')
+            ->assertDontSee('src="'.$preview, false);
+        $this->get($preview)->assertNotFound();
+    }
+
+    public function test_failed_photo_upload_is_shown_on_the_form_and_keeps_the_previous_photo(): void
+    {
+        config(['filesystems.default' => 'public']);
+        $segment = $this->offer()->vehicle->product;
+        $edit = route('fleet-products.edit', $segment);
+        $upload = route('fleet-products.photo', $segment);
+        $this->actingAs($this->publisher())
+            ->post($upload, ['segment_photo' => UploadedFile::fake()->createWithContent('segmento.png', $this->png())])
+            ->assertSessionHasNoErrors()->assertRedirect($edit);
+        $previousPhoto = $segment->fresh()->getFirstMedia('segment_photo');
+
+        config(['filesystems.default' => 'inexistent_disk']);
+        $this->from($edit)->post($upload, ['segment_photo' => UploadedFile::fake()->createWithContent('nuovo.png', $this->png())])
+            ->assertRedirect($edit)->assertSessionHasErrorsIn('segmentPhoto', ['segment_photo'])->assertSessionMissing('status');
+        $this->assertSame($previousPhoto->id, $segment->fresh()->getFirstMedia('segment_photo')->id);
+        Storage::disk($previousPhoto->disk)->assertExists($previousPhoto->getPathRelativeToRoot());
     }
 
     public function test_model_image_is_served_and_clearly_labelled_in_results_and_detail(): void

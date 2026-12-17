@@ -17,13 +17,23 @@
         <section class="app-surface rounded border p-4 space-y-3" aria-labelledby="segment-photo-title">
             <h2 id="segment-photo-title" class="text-lg font-semibold">Foto rappresentativa del segmento</h2>
             <p class="text-sm">AMD Rent usa questa foto per tutte le auto associate a questo segmento. Il nome del modello è accompagnato da «o similari».</p>
-            @if($product->hasMedia('segment_photo'))<p class="font-semibold">Foto del segmento presente</p>@endif
+            @if($photoAvailable)
+                <figure class="space-y-2">
+                    <figcaption class="font-semibold">Foto attuale del segmento</figcaption>
+                    <img src="{{ route('fleet-products.photo.show', $product) }}" alt="Foto rappresentativa di {{ $product->name }}" class="block w-64 max-w-full rounded border">
+                </figure>
+            @elseif($photoMissing)
+                <p role="alert" class="rounded border border-red-500 p-3 font-semibold">La foto è registrata, ma ERA non riesce a leggere il file.</p>
+            @endif
             <form method="post" enctype="multipart/form-data" action="{{ route('fleet-products.photo', $product) }}" class="space-y-2">
                 @csrf
                 <label for="segment-photo" class="block">Scegli una foto JPG, PNG o WebP (massimo 5 MB)</label>
-                <input id="segment-photo" type="file" name="segment_photo" accept="image/jpeg,image/png,image/webp" required>
+                <input id="segment-photo" type="file" name="segment_photo" accept="image/jpeg,image/png,image/webp" required
+                    @error('segment_photo', 'segmentPhoto') aria-invalid="true" aria-describedby="segment-photo-error" @enderror>
                 <button class="px-4 py-2 rounded border font-semibold">Salva foto del segmento</button>
-                @error('segment_photo')<p role="alert">{{ $message }}</p>@enderror
+                @error('segment_photo', 'segmentPhoto')
+                    <p id="segment-photo-error" role="alert" class="rounded border border-red-500 p-3 font-semibold">{{ $message }}</p>
+                @enderror
             </form>
         </section>
 

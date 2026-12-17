@@ -117,6 +117,7 @@ abstract class PublicCarsTestCase extends TestCase
         (require database_path('migrations/2026_10_07_120000_add_custom_delivery_package_fee.php'))->up();
         (require database_path('migrations/2026_12_10_160000_separate_fixed_pickup_from_address_delivery.php'))->up();
         (require database_path('migrations/2026_12_15_120000_add_public_display_name_to_vehicle_products_table.php'))->up();
+        (require database_path('migrations/2026_12_17_120000_add_custom_delivery_rate_per_km.php'))->up();
 
         foreach ([1 => 'Proprietario di prova', 2 => 'Noleggiatore di prova', 3 => 'Altro noleggiatore di prova'] as $id => $name) {
             DB::table('organizations')->insert(['id' => $id, 'name' => $name, 'type' => $id === 1 ? 'admin' : 'renter']);

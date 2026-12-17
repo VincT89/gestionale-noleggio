@@ -11,6 +11,7 @@
 <p>Segmento: <strong>{{ $case->booking_context['car']['product_name'] ?? 'Non assegnato' }}</strong>.</p>
 @php
     $requestedCar = $case->booking_context['car'];
+    $deliveryPricing = \App\Services\AmdRent\DeliveryQuotes::agreedDeliveryPricing($requestedCar, $case->delivery_fee_cents);
     $deliveryTotal = $case->booking?->total_cents ?? ($case->status === 'quoted'
         ? \App\Services\AmdRent\DeliveryQuotes::proposedTotal($requestedCar, $case->delivery_fee_cents)
         : $requestedCar['total_cents']);
@@ -19,6 +20,9 @@
     $deliveryTotalLabel = $case->booking ? 'Totale prenotato dal cliente'
         : ($case->status === 'quoted' ? 'Totale della proposta al cliente' : 'Totale richiesto dal cliente');
 @endphp
+@if($deliveryPricing)
+    <p>Calcolo del supplemento · @include('public-cars.partials.delivery-price-breakdown', ['pricing' => $deliveryPricing])</p>
+@endif
 <p>{{ $deliveryTotalLabel }}: <strong>{{ $money($customerTotal) }}</strong>.
 @if(isset($case->booking_context['car']['commission_bps'])) Commissione AMD Rent su noleggio, consegna ed extra commissionabili: <strong>{{ \App\Services\AmdRent\Commission::label($case->booking_context['car']['commission_bps']) }}</strong>.
 @else Questa richiesta mantiene il precedente calcolo delle commissioni. @endif</p>

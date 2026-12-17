@@ -12,6 +12,24 @@ use App\Services\Geocoding\{NominatimSearch, PlaceSearchUnavailable, PlaceSelect
 
 class PublicDeliveryLocationController extends Controller
 {
+    private const PRICE_MESSAGES = [
+        'custom_delivery_fee.*' => 'Indica il prezzo complessivo di consegna e ritiro. Inserisci 0 se il servizio è gratuito.',
+        'custom_delivery_rate_per_km.*' => 'Indica la tariffa in euro per chilometro, IVA inclusa, con al massimo due decimali.',
+    ];
+
+    private function priceRules(Request $request, bool $required, bool $disabled): array
+    {
+        $perKm = $request->input('delivery_pricing_mode') === PublicDeliveryLocation::PRICING_PER_KM;
+        $amount = [Rule::requiredIf($required), 'nullable', 'numeric', 'between:0,100000', 'decimal:0,2'];
+
+        return [
+            'delivery_pricing_mode' => [Rule::excludeIf($disabled), 'sometimes', 'required',
+                Rule::in([PublicDeliveryLocation::PRICING_FIXED, PublicDeliveryLocation::PRICING_PER_KM])],
+            'custom_delivery_fee' => [Rule::excludeIf($disabled || $perKm), ...$amount],
+            'custom_delivery_rate_per_km' => [Rule::excludeIf($disabled || !$perKm), ...$amount],
+        ];
+    }
+
     private function organizations(Request $request)
     {
         Gate::authorize('vehicle_pricing.update');
@@ -69,11 +87,11 @@ class PublicDeliveryLocationController extends Controller
             'disable' => ['sometimes', 'boolean'], 'locate_origin' => ['sometimes', 'boolean'],
             'address_line' => ['nullable', 'string', 'max:191'], 'city' => ['nullable', 'string', 'max:128'],
             'delivery_radius_km' => [Rule::excludeIf($disable), 'required', 'numeric', 'min:0.01', 'max:999999.99', 'decimal:0,2'],
-            'custom_delivery_fee' => [Rule::excludeIf($disable), 'required', 'numeric', 'between:0,100000', 'decimal:0,2'],
             'delivery_area' => ['nullable', 'string', 'max:500'], 'origin_query' => ['nullable', 'string', 'min:3', 'max:500'],
             'origin_choice' => ['nullable', 'uuid'],
-        ], ['delivery_radius_km.*' => 'Indica un raggio in km maggiore di zero con al massimo due decimali.',
-            'custom_delivery_fee.*' => 'Indica il prezzo complessivo di consegna e ritiro. Inserisci 0 se il servizio è gratuito.']);
+        ] + $this->priceRules($request, true, $disable), self::PRICE_MESSAGES + [
+            'delivery_radius_km.*' => 'Indica un raggio in km maggiore di zero con al massimo due decimali.',
+        ]);
         $organization = $organizations->findOrFail($data['organization_id']);
         $key = $data['base'];
         $base = $radii->resolve($organization, $key);
@@ -89,7 +107,8 @@ class PublicDeliveryLocationController extends Controller
         if (!$disable && ($request->boolean('locate_origin') || (!$point && !$radii->positionIsValid($origin)))) {
             $query = $data['origin_query'] ?? implode(', ', array_filter([$base['standard'] ? $origin->name : $origin->address_line, $origin->city, $origin->country_code]));
             return $this->showOriginChoices($context, $query, $origin, $organization, route('public-deliveries.radius'),
-                array_intersect_key($data, array_flip(['organization_id', 'base', 'address_line', 'city', 'delivery_radius_km', 'custom_delivery_fee', 'delivery_area'])));
+                array_intersect_key($data, array_flip(['organization_id', 'base', 'address_line', 'city', 'delivery_radius_km',
+                    'delivery_pricing_mode', 'custom_delivery_fee', 'custom_delivery_rate_per_km', 'delivery_area'])));
         }
         $radii->save($organization, $key, $data, $point, $context);
         return redirect()->to(route('public-deliveries.index', ['organization_id' => $organization->id, 'base' => $key]).'#delivery-radius')
@@ -158,18 +177,22 @@ class PublicDeliveryLocationController extends Controller
         $organizations = $this->organizations($request);
         $model = PublicDeliveryLocation::whereIn('organization_id', $organizations->select('id'))->findOrFail($delivery);
         abort_if(PublicPickupDirectory::standardGroup($model->place) || $model->place->kind === PublicPickupPlace::RADIUS_ORIGIN, 422, 'Usa le impostazioni del servizio di consegna.');
+        $enable = $request->boolean('custom_delivery_enabled');
+        $disable = $request->has('custom_delivery_enabled') && !$enable;
+        $skipCoverage = $disable && !$request->boolean('locate_origin') && !$request->filled('origin_choice');
+        $changesPrice = $request->hasAny(['delivery_pricing_mode', 'custom_delivery_fee', 'custom_delivery_rate_per_km']);
         $data = $request->validate([
             'is_active' => ['required', 'boolean'], 'custom_delivery_enabled' => ['sometimes', 'boolean'],
             'place_kind' => ['sometimes', 'required', Rule::in(array_keys(PublicPickupPlace::KINDS))],
             'delivery_area' => ['nullable', 'required_if:custom_delivery_enabled,1', 'string', 'max:500'],
-            'delivery_origin_location_id' => ['nullable', 'required_with:delivery_radius_km', 'integer', 'min:1'],
-            'delivery_radius_km' => ['nullable', 'required_with:delivery_origin_location_id', 'numeric', 'min:0.01', 'max:999999.99', 'decimal:0,2'],
-            'custom_delivery_fee' => ['nullable', 'required_if:custom_delivery_enabled,1', 'numeric', 'between:0,100000', 'decimal:0,2'],
+            'delivery_origin_location_id' => [Rule::excludeIf($skipCoverage), 'nullable', Rule::requiredIf($enable), 'required_with:delivery_radius_km', 'integer', 'min:1'],
+            'delivery_radius_km' => [Rule::excludeIf($skipCoverage), 'nullable', Rule::requiredIf($enable), 'required_with:delivery_origin_location_id', 'numeric', 'min:0.01', 'max:999999.99', 'decimal:0,2'],
             'origin_choice' => ['nullable', 'uuid'], 'origin_query' => ['nullable', 'string', 'min:3', 'max:500'],
             'locate_origin' => ['nullable', 'boolean'],
-        ], ['delivery_origin_location_id.*' => 'Scegli la sede da cui parti per la consegna.',
+        ] + $this->priceRules($request, $enable || ($model->custom_delivery_enabled && $changesPrice), $disable), self::PRICE_MESSAGES + [
+            'delivery_origin_location_id.*' => 'Scegli la sede da cui parti per la consegna.',
             'delivery_radius_km.*' => 'Indica il raggio di consegna in chilometri, maggiore di zero e con al massimo due decimali.',
-            'custom_delivery_fee.*' => 'Indica il prezzo complessivo di consegna e ritiro, IVA inclusa. Inserisci 0 solo se il servizio è gratuito.']);
+        ]);
         if (array_key_exists('place_kind', $data)) abort_unless($request->user()->hasRole('admin'), 403);
         $origin = empty($data['delivery_origin_location_id']) ? null
             : Location::where('organization_id', $model->organization_id)->findOrFail($data['delivery_origin_location_id']);
@@ -178,31 +201,42 @@ class PublicDeliveryLocationController extends Controller
             if (!$origin) throw ValidationException::withMessages(['delivery_origin_location_id' => 'Scegli prima la sede di partenza.']);
             $query = $data['origin_query'] ?? implode(', ', array_filter([$origin->address_line, $origin->city, $origin->country_code]));
             return $this->showOriginChoices($context, $query, $origin, $model->organization, route('public-deliveries.update', $model),
-                array_intersect_key($data, array_flip(['is_active', 'custom_delivery_enabled', 'delivery_area', 'delivery_origin_location_id', 'delivery_radius_km', 'custom_delivery_fee'])));
+                array_intersect_key($data, array_flip(['is_active', 'custom_delivery_enabled', 'delivery_area', 'delivery_origin_location_id',
+                    'delivery_radius_km', 'delivery_pricing_mode', 'custom_delivery_fee', 'custom_delivery_rate_per_km'])));
         }
         $point = empty($data['origin_choice']) ? null : app(PlaceSelection::class)->resolve($data['origin_choice'], context: $context);
         if (!empty($data['origin_choice']) && !$point) {
             throw ValidationException::withMessages(['origin_choice' => 'La posizione selezionata è scaduta o appartiene a un’altra sede. Cercala nuovamente.']);
         }
-        if ($origin && !$point && (!is_numeric($origin->lat) || !is_numeric($origin->lng)
+        if (!$disable && $origin && !$point && (!is_numeric($origin->lat) || !is_numeric($origin->lng)
             || abs((float) $origin->lat) > 90 || abs((float) $origin->lng) > 180)) {
             throw ValidationException::withMessages(['origin_choice' => 'Cerca e conferma la posizione della sede con OpenStreetMap prima di salvare il raggio.']);
         }
-        DB::transaction(function () use ($model, $data, $origin, $point) {
+        DB::transaction(function () use ($model, $data, $origin, $point, $disable) {
             Organization::whereKey($model->organization_id)->lockForUpdate()->firstOrFail();
+            $model->refresh();
             /** A shared public place can be reclassified only by an administrator, preserving its identity and address. */
             if (array_key_exists('place_kind', $data)) $model->place()->firstOrFail()->update(['kind' => $data['place_kind']]);
             if ($point && $origin) {
                 Location::where('organization_id', $model->organization_id)->whereKey($origin->id)->lockForUpdate()->firstOrFail()
                     ->update(['lat' => $point['lat'], 'lng' => $point['lng']]);
             }
-            $model->update(['is_active' => (bool) $data['is_active']]);
-            if (array_key_exists('custom_delivery_enabled', $data)) $model->update(['custom_delivery_enabled' => (bool) $data['custom_delivery_enabled'], 'delivery_area' => $data['delivery_area'] ?? null]);
-            $coverage = array_intersect_key($data, array_flip(['delivery_origin_location_id', 'delivery_radius_km']));
-            if (array_key_exists('custom_delivery_fee', $data)) {
-                $coverage['custom_delivery_fee_cents'] = $data['custom_delivery_fee'] === null ? null : (int) round($data['custom_delivery_fee'] * 100);
+            $attributes = ['is_active' => (bool) $data['is_active']];
+            if (array_key_exists('custom_delivery_enabled', $data)) {
+                $attributes['custom_delivery_enabled'] = (bool) $data['custom_delivery_enabled'];
             }
-            if ($coverage) $model->update($coverage);
+            if ($disable) {
+                $model->update($attributes);
+                return;
+            }
+            if (isset($attributes['custom_delivery_enabled'])) $attributes['delivery_area'] = $data['delivery_area'] ?? null;
+            $coverage = array_intersect_key($data, array_flip(['delivery_origin_location_id', 'delivery_radius_km']));
+            $mode = $data['delivery_pricing_mode'] ?? PublicDeliveryLocation::PRICING_FIXED;
+            $field = $mode === PublicDeliveryLocation::PRICING_PER_KM ? 'custom_delivery_rate_per_km' : 'custom_delivery_fee';
+            if (array_key_exists($field, $data)) {
+                $coverage += $model->deliveryPriceAttributes($mode, $data[$field] === null ? null : (float) $data[$field]);
+            }
+            $model->update($attributes + $coverage);
         });
         return redirect()->route('public-deliveries.index', ['organization_id' => $model->organization_id])->with('status', array_key_exists('place_kind', $data)
             ? 'Classificazione del luogo aggiornata.'

@@ -27,7 +27,7 @@ class PublicBookingService
         if (!empty($car['return_destination'])) {
             $values['return_destination'] = array_map(fn ($key) => number_format((float) $car['return_destination'][$key], 7, '.', ''), ['lat', 'lng']);
         }
-        foreach (['standard_protection', 'selected_extras', 'driver_age', 'free_mileage_offer', 'mileage_selection'] as $field) {
+        foreach (['standard_protection', 'selected_extras', 'driver_age', 'free_mileage_offer', 'mileage_selection', 'delivery_pricing'] as $field) {
             if (isset($car[$field])) {
                 $values[$field] = Arr::sortRecursive($car[$field]);
             }

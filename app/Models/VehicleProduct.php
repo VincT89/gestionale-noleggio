@@ -13,10 +13,12 @@ class VehicleProduct extends Model implements HasMedia
 {
     use InteractsWithMedia;
 
+    public const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('segment_photo')->useDisk(config('filesystems.default', 'public'))
-            ->acceptsMimeTypes(['image/jpeg', 'image/png', 'image/webp'])->singleFile();
+            ->acceptsMimeTypes(self::PHOTO_MIME_TYPES)->singleFile();
     }
 
     public const PUBLIC_RENTAL_CATEGORIES = [

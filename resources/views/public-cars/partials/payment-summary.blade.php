@@ -6,6 +6,8 @@
     $hasChoice = isset($bookingOptions) && isset($car['mileage_selection']);
     $itemizedExtras = $liveOptions ? $bookingOptions['extras'] : $selectedExtras;
     $selectedIds = array_column($selectedExtras, 'id');
+    $deliveryPricing = $car['delivery_pricing'] ?? null;
+    $separateDelivery = $deliveryPricing ? $car['delivery_fee_cents'] : 0;
 @endphp
 <div class="amd-price-ticket">
     <div class="amd-price-head" role="status" aria-atomic="true">
@@ -34,7 +36,15 @@
     <details class="amd-price-breakdown">
         <summary>Dettaglio del prezzo</summary>
         <dl>
-            <div><dt>{{ !empty($car['delivery_fee_cents']) ? 'Tariffa auto e consegna' : 'Tariffa auto' }}</dt><dd>{{ $money($car['total_cents'] - $extrasTotal - $ageAmount - $mileageAmount) }}</dd></div>
+            <div><dt>{{ !$deliveryPricing && !empty($car['delivery_fee_cents']) ? 'Tariffa auto e consegna' : 'Tariffa auto' }}</dt><dd>{{ $money($car['total_cents'] - $extrasTotal - $ageAmount - $mileageAmount - $separateDelivery) }}</dd></div>
+            @if($deliveryPricing)
+                <div>
+                    <dt>{{ $deliveryPricing['standard_return'] ? 'Consegna a indirizzo' : 'Consegna e ritiro a indirizzo' }}<br>
+                        <small>@include('public-cars.partials.delivery-price-breakdown', ['pricing' => $deliveryPricing])</small>
+                    </dt>
+                    <dd>{{ $money($separateDelivery) }}</dd>
+                </div>
+            @endif
             @if($ageAmount)<div><dt>Supplemento per età</dt><dd>{{ $money($ageAmount) }}</dd></div>@endif
             @if($hasChoice || $mileageAmount)
                 <div data-mileage-row @unless($mileageAmount) hidden @endunless><dt>Formula Libera</dt><dd data-mileage-amount>{{ $money($mileageAmount) }}</dd></div>
@@ -45,7 +55,7 @@
             <div><dt>Servizio AMD (10%)</dt><dd data-options-online>{{ $money($online) }}</dd></div>
         </dl>
         <p>AMD incassa e fattura separatamente il servizio di prenotazione. Il 10% si aggiunge al prezzo del noleggio e dei servizi scelti.</p>
-        @if(!empty($car['delivery_destination']))<p>Consegna e ritiro inclusi.</p>@endif
+        @if(!$deliveryPricing && !empty($car['delivery_destination']))<p>Consegna e ritiro inclusi.</p>@endif
     </details>
 </div>
 <div class="amd-price-deposit"><span><b>Cauzione in sede</b><small>Esclusa dal totale</small></span><strong>{{ $money($car['deposit_cents']) }}</strong></div>
