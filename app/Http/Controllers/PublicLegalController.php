@@ -16,7 +16,9 @@ class PublicLegalController extends Controller
         }
 
         return view('public-legal.rental-conditions', [
-            'documents' => $pages,
+            'documents' => array_map(static fn (array $document) => $document['id'] === 'era'
+                ? array_replace($document, ['title' => 'Condizioni generali di noleggio'])
+                : $document, $pages),
         ]);
     }
 

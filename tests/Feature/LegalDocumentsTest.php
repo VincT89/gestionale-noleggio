@@ -11,6 +11,7 @@ use Tests\Support\PublicCarsTestCase;
 class LegalDocumentsTest extends PublicCarsTestCase
 {
     private const PREVIOUS_BOOKING_VERSION = 'ed9de04100db3d7af14a605d3112fc3c9d8e9fbbe01c0c45e568a06737b1260a';
+    private const BOOKING_VERSION_WITHOUT_GENERAL_TERMS = '6899c311cc9de911a3224483be8b37fc8789680b004f772032336f5d63c4f80b';
     private const PREVIOUS_ERA = '926fdd15393ff648633534444aa386d48738d3ecccd2a0b0f6fda079a9edeb19';
 
     protected function setUp(): void
@@ -19,7 +20,7 @@ class LegalDocumentsTest extends PublicCarsTestCase
         Http::preventStrayRequests();
     }
 
-    public function test_public_conditions_include_the_online_supplement_without_original_pdf_or_selectable_clauses(): void
+    public function test_public_conditions_show_the_thirteen_articles_with_the_online_terms_and_tariff_annex(): void
     {
         $service = app(LegalDocuments::class);
         $documents = $service->publicBookingDocuments();
@@ -27,9 +28,13 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $this->assertSame(config('legal_documents.current.era'), $documents[1]['sha256']);
         $this->assertCount(3, $documents[1]['pages']);
         $this->get($service->bookingUrl())->assertOk()
-            ->assertSee('Condizioni di noleggio')
+            ->assertSee('Condizioni della prenotazione')
             ->assertSee('data-legal-document-viewer', false)
+            ->assertSee('id="document-integrazione"', false)
+            ->assertSee('id="document-allegato-a"', false)
             ->assertSee('id="document-era"', false)
+            ->assertSee('Condizioni generali di noleggio')
+            ->assertDontSee('Condizioni generali ERA')
             ->assertDontSee('id="document-amd-rent"', false)
             ->assertSee('draggable="false"', false)
             ->assertDontSee('<iframe', false)->assertDontSee('<object', false)
@@ -52,6 +57,7 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $this->assertSame(['integrazione', 'era', 'allegato-a'], array_column($snapshot['documents'], 'id'));
         $this->assertSame($snapshot['version'], $service->currentBookingVersion());
         config(['legal_documents.current.era' => self::PREVIOUS_ERA]);
+        $this->assertNotSame($snapshot['version'], $service->currentBookingVersion());
         $this->assertCount(3, $service->documentsForSnapshot($snapshot));
         $this->get($service->bookingUrl($snapshot))->assertOk();
         $contract = $service->contractSnapshot($snapshot);
@@ -71,6 +77,23 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $contract = $service->contractSnapshot($snapshot);
         $this->assertSame(['era', 'amd-rent', 'allegato-a'], array_column($contract['documents'], 'id'));
         $this->get($service->contractBookingUrl($contract))->assertOk()->assertSee('id="document-amd-rent"', false)->assertDontSee('id="document-era"', false);
+    }
+
+    public function test_historical_online_terms_without_general_conditions_keep_their_original_documents(): void
+    {
+        $service = app(LegalDocuments::class);
+        $version = self::BOOKING_VERSION_WITHOUT_GENERAL_TERMS;
+        $references = config('legal_documents.booking_versions.'.$version);
+        $snapshot = ['schema' => 1, 'accepted_at' => '2026-12-17T09:15:00Z', 'version' => $version, 'documents' => $references];
+        config(['legal_documents.current.era' => self::PREVIOUS_ERA]);
+
+        $this->assertNotSame($version, $service->currentBookingVersion());
+        $this->assertSame(['integrazione', 'allegato-a'], array_column($service->publicBookingDocuments($version), 'id'));
+        $contract = $service->contractSnapshot($snapshot);
+        $this->assertSame(['era', 'integrazione', 'allegato-a'], array_column($contract['documents'], 'id'));
+        $this->assertSame([['id' => 'era', 'sha256' => self::PREVIOUS_ERA], ...$references], $contract['documents']);
+        $this->assertSame($service->bookingUrl($snapshot), $service->contractBookingUrl($contract));
+        $this->get($service->contractBookingUrl($contract))->assertOk()->assertDontSee('id="document-era"', false);
     }
 
     public function test_previous_booking_and_contract_keep_the_documents_frozen_before_the_update(): void

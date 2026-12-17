@@ -81,7 +81,7 @@
             <p>{{ config('public_cars.legal_notice') ?: '© '.now()->year.' AMD Rent' }}</p>
             <a href="{{ config('public_cars.privacy_url') ?: route('public-site.privacy') }}">Privacy</a>
             <a href="{{ route('public-site.cookies') }}">Cookie</a>
-            <a href="{{ route('public-site.rental-conditions') }}">Condizioni di noleggio e Allegato A</a>
+            <a href="{{ route('public-site.rental-conditions') }}">Condizioni e Allegato A</a>
             <a href="{{ route($routePrefix.'.index') }}#car-search">Torna alla ricerca</a>
         </div>
     </footer>

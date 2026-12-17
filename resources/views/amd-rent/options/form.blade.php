@@ -13,6 +13,9 @@
         $input = old($field, $fallback);
         return is_scalar($input) ? $input : $fallback;
     };
+    $priceUnit = $value('price_unit', $option->price_unit) ?: ($isPlus ? 'multiplier' : null);
+    $enteredMultiplier = $value('price_multiplier');
+    $fallbackMultiplier = ($option->price_multiplier_bps ?? \App\Models\AmdRentOption::DEFAULT_PLUS_MULTIPLIER_BPS) / $multiplierScale;
 @endphp
 
 <x-app-layout>
@@ -83,10 +86,10 @@
                             <label for="option-unit">Modalità di prezzo</label>
                             <select class="app-field" id="option-unit" name="price_unit">
                                 <option value="">Da definire</option>
-                                <option value="rental" @selected($value('price_unit', $option->price_unit) === 'rental')>Per l’intero noleggio</option>
-                                <option value="day" @selected($value('price_unit', $option->price_unit) === 'day')>Per giorno tariffato</option>
+                                <option value="rental" @selected($priceUnit === 'rental')>Per l’intero noleggio</option>
+                                <option value="day" @selected($priceUnit === 'day')>Per giorno tariffato</option>
                                 @if($isPlus)
-                                    <option value="multiplier" @selected($value('price_unit', $option->price_unit) === 'multiplier')>Moltiplicatore della tariffa auto</option>
+                                    <option value="multiplier" @selected($priceUnit === 'multiplier')>Moltiplicatore della tariffa auto</option>
                                 @endif
                             </select>
                         </div>
@@ -100,7 +103,7 @@
                                 <label for="option-price-multiplier">Moltiplicatore tariffa auto</label>
                                 <input class="app-field" id="option-price-multiplier" type="number" name="price_multiplier"
                                        min="1" max="{{ $maxMultiplier }}" step="0.0001" aria-describedby="option-price-multiplier-help"
-                                       value="{{ $value('price_multiplier', !$hasSubmission && $option->price_multiplier_bps !== null ? $option->price_multiplier_bps / $multiplierScale : '') }}">
+                                       value="{{ filled($enteredMultiplier) ? $enteredMultiplier : $fallbackMultiplier }}">
                                 <p class="app-muted" id="option-price-multiplier-help">Con ×1,88 una tariffa auto di 100 € diventa 188 €. Il supplemento Plus è di 88 €.</p>
                             </div>
                         @endif

@@ -57,7 +57,7 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
     public function test_conditions_must_be_explicitly_accepted_and_match_the_signed_form_version(): void
     {
         $service = app(LegalDocuments::class);
-        $previousVersion = '0429bc37bc87b9a374e3f0e4d5d3cb8c077b595a9b09c8d8cb85fec66de969f8';
+        $previousVersion = '6899c311cc9de911a3224483be8b37fc8789680b004f772032336f5d63c4f80b';
         $page = $this->checkout()->assertSee('name="accept_conditions" type="checkbox" value="1" required', false)
             ->assertSee('name="legal_documents_version" value="'.$service->currentBookingVersion().'"', false)
             ->assertSee($service->bookingUrl(), false);
@@ -112,10 +112,13 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
         $this->assertStringContainsString('110,00 EUR', $html);
         $this->assertStringContainsString('Servizio di prenotazione aggiuntivo (10%)', $html);
         $this->assertStringContainsString('100,00 EUR', $html);
-        $this->assertStringContainsString('Condizioni generali ERA, pagina 3', $html);
+        $this->assertStringContainsString('Condizioni delle prenotazioni online, pagina 1', $html);
+        $this->assertStringContainsString('Allegato A — Tariffario, pagina 1', $html);
         $this->assertStringNotContainsString('Condizioni generali AMD Rent, pagina', $html);
         $documents = $service->documentsForSnapshot($accepted);
-        $this->assertSame(count(array_merge(...array_column($documents, 'pages'))), substr_count($html, 'src="data:image/png;base64,') - 1);
+        preg_match_all('~src="data:image/png;base64,([^"]+)"~', $html, $images);
+        $appendixHashes = array_map(fn (string $encoded) => hash('sha256', base64_decode($encoded, true)), array_slice($images[1], 1));
+        $this->assertSame(array_column(array_merge(...array_column($documents, 'pages')), 'sha256'), $appendixHashes);
         $response = $this->get($booking->pdfUrl())->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->export('booking.pdf', $response->getContent());
     }

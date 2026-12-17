@@ -419,6 +419,16 @@
         "id": "allegato-a",
         "sha256": "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0"
       }
+    ],
+    "6899c311cc9de911a3224483be8b37fc8789680b004f772032336f5d63c4f80b": [
+      {
+        "id": "integrazione",
+        "sha256": "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139"
+      },
+      {
+        "id": "allegato-a",
+        "sha256": "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0"
+      }
     ]
   }
 }

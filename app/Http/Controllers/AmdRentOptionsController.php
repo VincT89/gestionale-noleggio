@@ -65,11 +65,6 @@ class AmdRentOptionsController extends Controller
 
     private function form(Organization $organization, AmdRentOption $option)
     {
-        if ($option->kind === 'plus' && !$option->published && $option->price_unit === null
-            && $option->price_cents === null && $option->price_multiplier_bps === null) {
-            $option->fill(['price_unit' => 'multiplier', 'price_multiplier_bps' => AmdRentOption::DEFAULT_PLUS_MULTIPLIER_BPS]);
-        }
-
         $vehicles = $this->eligibleVehicles($organization->id);
         $targets = $this->targets($vehicles);
         $targets += [$option->scopeKey() => 'Destinazione non più disponibile'];

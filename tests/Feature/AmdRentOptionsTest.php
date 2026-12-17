@@ -66,6 +66,25 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->post($store, ['scope' => 'product:'.$product->id])->assertSessionHasErrors('scope');
     }
 
+    public function test_plus_multiplier_field_is_prefilled_without_overriding_saved_prices(): void
+    {
+        $draft = $this->option('plus', ['published' => false]);
+        $edit = route('amd-rent.options.edit', $draft);
+        $this->actingAs($this->publisher());
+
+        foreach ([
+            ['multiplier', null, null, '1.88'],
+            ['day', 1050, null, '1.88'],
+            ['multiplier', null, 22500, '2.25'],
+        ] as [$unit, $price, $multiplier, $expected]) {
+            $draft->update(['price_unit' => $unit, 'price_cents' => $price, 'price_multiplier_bps' => $multiplier]);
+            $page = $this->get($edit)->assertOk()->assertSee('value="'.$unit.'" selected', false);
+            $document = new \DOMDocument();
+            $document->loadHTML($page->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+            $this->assertSame($expected, $document->getElementById('option-price-multiplier')?->getAttribute('value'));
+        }
+    }
+
     public function test_renter_configuration_lists_each_kind_with_its_own_pages(): void
     {
         $this->actingAs($this->publisher());

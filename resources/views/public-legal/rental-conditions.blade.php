@@ -1,12 +1,12 @@
 @extends('layouts.public-cars')
-@section('title', 'Condizioni di noleggio AMD Rent')
-@section('description', 'Consulta le condizioni di noleggio e il tariffario degli addebiti accessori.')
+@section('title', 'Condizioni della prenotazione AMD Rent')
+@section('description', 'Consulta le condizioni generali di noleggio, le condizioni della prenotazione online e il tariffario degli addebiti accessori.')
 @section('content')
 <link rel="stylesheet" href="{{ asset('css/legal-documents.css') }}">
 <section class="amd-section-inner amd-rental-documents" aria-labelledby="rental-conditions-title">
     <header class="amd-rental-documents-heading">
-        <h1 id="rental-conditions-title">Condizioni di noleggio</h1>
-        <p>Consulta le condizioni generali e il tariffario prima di confermare la prenotazione. Puoi ingrandire le pagine con i comandi del browser.</p>
+        <h1 id="rental-conditions-title">Condizioni della prenotazione</h1>
+        <p>Consulta i documenti qui sotto prima di confermare. Puoi ingrandire le pagine con i comandi del browser.</p>
         <nav aria-label="Documenti di noleggio">
             @foreach($documents as $document)
                 <a href="#document-{{ $document['id'] }}">{{ $document['title'] }}</a>
