@@ -46,11 +46,11 @@ class AmdRentOptionsTest extends PublicBookingTestCase
             ->assertSessionHasErrors('protection_type');
         $terms = $fields + ['description' => 'Condizioni dimostrative', 'exclusions' => 'Esclusioni dimostrative',
             'protection_type' => 'reduction', 'price' => '10.50', 'price_unit' => 'day',
-            'coverage' => ['rca' => ['included' => 1, 'franchise' => '0']], 'depositable' => 1];
+            'depositable' => 1];
         $this->put($update, $terms)->assertRedirect()->assertSessionHasNoErrors();
         $this->assertTrue($draft->fresh()->published);
         $this->assertSame(1050, $draft->fresh()->price_cents);
-        $this->assertSame(['rca' => 0], $draft->fresh()->coverage);
+        $this->assertArrayNotHasKey('rca', $draft->fresh()->coverage ?? []);
         $this->put($update, $terms)->assertConflict();
         $this->post($store, ['scope' => 'product:'.$product->id])->assertSessionHasErrors('scope');
     }
@@ -133,22 +133,21 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->assertDatabaseCount('public_bookings', 0);
     }
 
-    public function test_admin_can_configure_the_customers_pricing_and_franchise_multipliers(): void
+    public function test_admin_can_configure_plus_pricing_while_deductibles_follow_the_selected_vehicle(): void
     {
-        $this->offer(vehicle: ['insurance_rca_cents' => 50000, 'insurance_furto_cents' => 150000]);
+        $this->offer(vehicle: [
+            'insurance_rca_cents' => 50000, 'insurance_kasko_cents' => 100000,
+            'insurance_furto_cents' => 350000, 'insurance_cristalli_cents' => 10000,
+        ]);
         $this->actingAs($this->publisher());
         $standard = ['scope' => 'all', 'published' => 1, 'coverage' => [
-            'rca' => ['multiplier' => '3'], 'furto_incendio' => ['included' => 1, 'multiplier' => '2'],
+            'kasko' => ['included' => 1], 'furto_incendio' => ['included' => 1], 'cristalli' => ['included' => 1],
         ]];
         $standardStore = route('amd-rent.options.store', [1, 'standard']);
-        $ambiguous = $standard;
-        $ambiguous['coverage']['rca']['franchise'] = 500;
-        $this->post($standardStore, $ambiguous)->assertSessionHasErrors('coverage.rca.multiplier');
         $this->post($standardStore, $standard)->assertRedirect()->assertSessionHasNoErrors();
 
         $plus = ['scope' => 'all', 'published' => 1, 'description' => 'Protezione dimostrativa',
-            'exclusions' => 'Condizioni di collaudo', 'price_unit' => 'multiplier', 'protection_type' => 'reduction',
-            'coverage' => ['rca' => ['included' => 1, 'multiplier' => '1'], 'furto_incendio' => ['included' => 1, 'multiplier' => '1']]];
+            'exclusions' => 'Condizioni di collaudo', 'price_unit' => 'multiplier', 'protection_type' => 'reduction'];
         $plusStore = route('amd-rent.options.store', [1, 'plus']);
         $this->post($plusStore, $plus)->assertSessionHasErrors('price_multiplier');
         $this->post($plusStore, $plus + ['price_multiplier' => '0.88'])->assertSessionHasErrors('price_multiplier');
@@ -157,35 +156,62 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->get(route('amd-rent.options.index', ['organization_id' => 1]))->assertOk()->assertSee('Tariffa auto ×1,88');
         $option = AmdRentOption::where('kind', 'plus')->sole();
         $page = $this->checkout(filters: ['return_at' => '2026-09-11T10:00'])
-            ->assertSee('+88,00 € per il noleggio')->assertSee('188,00 €')->assertSee('3.000,00 €')->assertSee('500,00 €');
+            ->assertSee('+88,00 € per il noleggio')->assertSee('188,00 €')
+            ->assertSee('3.500,00 €')->assertSee('1.500,00 €')->assertSee('333,33 €');
         $this->post(route('public-cars.booking.store', 1), $this->form($page) + [
             'extras' => [$option->id], 'displayed_total_cents' => 18800,
         ])->assertStatus(303);
         $booking = PublicBooking::sole();
         $this->assertSame(18800, $booking->total_cents);
-        $this->assertSame(300000, $booking->quote_snapshot['standard_protection']['coverage']['furto_incendio']['franchise_cents']);
-        $this->assertSame(150000, $booking->quote_snapshot['standard_protection']['coverage']['rca']['franchise_cents']);
+        $coverage = $booking->quote_snapshot['standard_protection']['coverage'];
+        $this->assertSame(50000, $coverage['rca']['franchise_cents']);
+        $this->assertSame(100000, $coverage['kasko']['franchise_cents']);
+        $this->assertSame(350000, $coverage['furto_incendio']['franchise_cents']);
+        $this->assertSame(10000, $coverage['cristalli']['franchise_cents']);
         $this->assertSame('1500.00', $booking->rental->coverage->franchise_furto_incendio);
-        $this->assertSame('500.00', $booking->rental->coverage->franchise_rca);
+        $this->assertSame('166.67', $booking->rental->coverage->franchise_rca);
+        $this->assertSame('333.33', $booking->rental->coverage->franchise_kasko);
+        $this->assertSame('33.33', $booking->rental->coverage->franchise_cristalli);
         $this->assertSame(8800, $booking->quote_snapshot['selected_extras'][0]['total_cents']);
     }
 
-    public function test_group_multipliers_use_the_selected_vehicles_amounts_and_require_the_base_franchise(): void
+    public function test_plus_uses_each_vehicles_standard_deductibles_and_skips_unavailable_reductions(): void
     {
         $product = VehicleProduct::create(['name' => 'Gruppo per collaudo', 'public_rental_category' => 'standard']);
+        $member = ['vehicle_product_id' => $product->id];
         $this->offer(1, price: ['base_daily_cents' => 12001],
-            vehicle: ['vehicle_product_id' => $product->id, 'insurance_rca_cents' => 60000, 'insurance_furto_cents' => 125000]);
-        $this->offer(2, vehicle: ['vehicle_product_id' => $product->id, 'insurance_rca_cents' => 60000]);
-        $target = ['vehicle_product_id' => $product->id];
-        $this->option('standard', $target + ['coverage' => ['furto_incendio' => null], 'franchise_multipliers' => ['rca' => 30000, 'furto_incendio' => 20000]]);
-        $this->option('plus', $target + ['price_unit' => 'multiplier', 'price_multiplier_bps' => 18800, 'price_cents' => null,
-            'coverage' => ['rca' => null, 'furto_incendio' => null], 'franchise_multipliers' => ['rca' => 10000, 'furto_incendio' => 10000]]);
+            vehicle: $member + ['insurance_rca_cents' => 60000, 'insurance_furto_cents' => 125000, 'insurance_kasko_cents' => 75000]);
+        $this->offer(2, vehicle: $member + ['insurance_rca_cents' => 65001]);
+        $this->offer(3, vehicle: $member + ['insurance_rca_cents' => 0, 'insurance_furto_cents' => 0]);
+        $this->option('standard', $member + ['coverage' => ['furto_incendio' => 250000], 'franchise_multipliers' => ['rca' => 30000]]);
+        $plus = $this->option('plus', $member + ['price_unit' => 'multiplier', 'price_multiplier_bps' => 18800, 'price_cents' => null,
+            'coverage' => ['rca' => null, 'furto_incendio' => 50000, 'kasko' => 0], 'franchise_multipliers' => ['rca' => 10000]]);
 
-        $first = $this->checkout(filters: ['return_at' => '2026-09-11T10:00']);
-        $first->assertSee('225,62 €')->assertSee('2.500,00 €')->assertSee('1.250,00 €');
+        $first = $this->checkout(filters: ['return_at' => '2026-09-11T10:00'])
+            ->assertSee('225,62 €')->assertSee('1.250,00 €')->assertSee('Franchigia azzerata');
+        $catalog = $first->viewData('bookingOptions');
+        $this->assertSame(60000, $catalog['standard_protection']['coverage']['rca']['franchise_cents']);
+        $this->assertSame(125000, $catalog['standard_protection']['coverage']['furto_incendio']['franchise_cents']);
+        $reductions = $catalog['extras'][0]['coverage'];
+        $this->assertSame(20000, $reductions['rca']['franchise_cents']);
+        $this->assertSame(0, $reductions['furto_incendio']['franchise_cents']);
+        $this->assertArrayNotHasKey('kasko', $reductions);
+
         $second = $this->checkout(2, ['return_at' => '2026-09-11T10:00']);
-        $second->assertSee('franchigia da verificare')->assertDontSee('Con AMD Plus');
-        $this->assertSame([], $second->viewData('bookingOptions')['extras']);
+        $second->assertSee('franchigia da verificare')->assertSee('Con AMD Plus');
+        $secondReductions = $second->viewData('bookingOptions')['extras'][0]['coverage'];
+        $this->assertSame(21667, $secondReductions['rca']['franchise_cents']);
+        $this->assertArrayNotHasKey('furto_incendio', $secondReductions);
+
+        $third = $this->checkout(3, ['return_at' => '2026-09-11T10:00']);
+        $this->assertSame([], $third->viewData('bookingOptions')['extras']);
+
+        $plus->update(['coverage' => ['assistenza' => null]]);
+        $withAssistance = $this->checkout(3, ['return_at' => '2026-09-11T10:00']);
+        $assistance = $withAssistance->viewData('bookingOptions')['extras'][0]['coverage'];
+        $this->assertSame(['assistenza'], array_keys($assistance));
+        $this->assertTrue($assistance['assistenza']['included']);
+        $this->assertNull($assistance['assistenza']['franchise_cents']);
     }
 
     public function test_invalidated_prices_and_unreviewed_totals_are_stopped_before_creating_a_booking(): void
@@ -233,7 +259,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
             'commissionable' => true, 'covers_second_driver' => true]);
         [$checkoutSession, $getSession] = $this->fakeStripe();
 
-        $form = $this->form($this->checkout()->assertSee('Con AMD Plus')->assertSee('Franchigia azzerata'));
+        $form = $this->form($this->checkout()->assertSee('Con AMD Plus')->assertSee('416,67 €'));
         $data = $form + ['extras' => [$plus->id, $driver->id], 'displayed_total_cents' => 35500];
         $this->post(route('public-cars.booking.store', 1), $data)->assertStatus(303)->assertRedirect($checkoutSession);
         $booking = PublicBooking::sole();
@@ -250,13 +276,13 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $fee = app(AdminFeeResolver::class)->calculateForRental($booking->rental);
         $this->assertEquals(325, $fee['commissionable_total']);
         $this->assertEquals(48.75, $fee['amount']);
-        $this->assertSame('0.00', $booking->rental->coverage->franchise_kasko);
+        $this->assertSame('416.67', $booking->rental->coverage->franchise_kasko);
         $this->assertSame(0, $booking->rental->contractSnapshot->pricing_snapshot['second_driver_daily_cents']);
 
         $plus->update(['published' => false, 'price_cents' => 4000]);
         Vehicle::findOrFail(1)->update(['insurance_kasko_cents' => 180000]);
         $this->get($booking->confirmationUrl())->assertOk()->assertSee('355,00 €')->assertSee('Seconda guida dimostrativa')
-            ->assertSee('Franchigia azzerata')->assertSee('1.250,00 €')->assertDontSee('1.800,00 €');
+            ->assertSee('416,67 €')->assertSee('1.250,00 €')->assertDontSee('1.800,00 €');
         $this->get($booking->pdfUrl())->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertContract($booking);
     }
@@ -283,6 +309,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->assertSame(61200, $case->booking_context['car']['total_cents']);
         $extra->update(['price_cents' => 2500, 'published' => false]);
         $plus->update(['price_multiplier_bps' => 20000]);
+        Vehicle::findOrFail(1)->update(['insurance_rca_cents' => 90000]);
 
         $this->actingAs($this->publisher());
         $this->get(route('amd-rent.enquiries.show', $case))->assertOk()->assertSee('Seggiolino dimostrativo');
@@ -302,6 +329,8 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->assertSame(1800, $accepted[$extra->id]['total_cents']);
         $this->assertSame(29040, $accepted[$plus->id]['total_cents']);
         $this->assertSame(18800, $accepted[$plus->id]['price_multiplier_bps']);
+        $this->assertSame(50000, $booking->quote_snapshot['standard_protection']['coverage']['rca']['franchise_cents']);
+        $this->assertSame(16667, $accepted[$plus->id]['coverage']['rca']['franchise_cents']);
     }
 
     public function test_additional_driver_daily_supplement_is_capped_without_shortening_the_rental(): void
@@ -400,7 +429,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
             && str_starts_with(basename($resolved), 'amd-legal-qa-')) {
             copy($pdf->getPath(), $resolved.DIRECTORY_SEPARATOR.'booked-contract.pdf');
         }
-        $this->assertEquals(0, $captured['franchigie']['kasko']);
+        $this->assertEquals(416.67, $captured['franchigie']['kasko']);
         $this->assertSame(35500, $captured['pricing_totals']['computed_total_cents']);
         $this->assertSame(0, $captured['pricing_totals']['second_driver_cents']);
     }

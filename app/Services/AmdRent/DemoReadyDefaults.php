@@ -74,11 +74,8 @@ final class DemoReadyDefaults
 
         return [
             'standard' => $protection + ['kind' => 'standard', 'name' => 'Protezione standard',
-                'coverage' => ['rca' => 150000, 'furto_incendio' => 300000, 'kasko' => null],
-                'franchise_multipliers' => ['kasko' => 30000]],
-            'plus' => $protection + ['kind' => 'plus', 'name' => 'AMD Plus',
-                'coverage' => ['rca' => 50000, 'furto_incendio' => 150000, 'kasko' => null],
-                'franchise_multipliers' => ['kasko' => 15000], 'protection_type' => 'reduction',
+                'coverage' => ['rca' => null, 'furto_incendio' => null, 'kasko' => null]],
+            'plus' => $protection + ['kind' => 'plus', 'name' => 'AMD Plus', 'protection_type' => 'reduction',
                 'price_unit' => 'multiplier', 'price_cents' => null, 'price_multiplier_bps' => 18800,
                 'depositable' => true, 'commissionable' => true],
             'snowchains' => $service + ['name' => 'Catene da neve — demo', 'price_cents' => 1000, 'price_unit' => 'rental'],

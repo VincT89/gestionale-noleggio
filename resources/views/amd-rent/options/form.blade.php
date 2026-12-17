@@ -7,7 +7,6 @@
     $hasSubmission = session()->hasOldInput('scope');
     $targetGroups = collect($targets)->groupBy(fn ($text, $key) => explode(':', $key, 2)[0], preserveKeys: true);
     $currentCoverage = $option->coverage ?? [];
-    $franchiseMultipliers = $option->franchise_multipliers ?? [];
     $multiplierScale = \App\Models\AmdRentOption::MULTIPLIER_SCALE;
     $maxMultiplier = \App\Models\AmdRentOption::MAX_MULTIPLIER;
     $value = function (string $field, mixed $fallback = null) {

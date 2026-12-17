@@ -9,6 +9,7 @@ class OutboundMail
 {
     private const AUDIENCES = [
         'booking_paid' => ['customer', 'renter', 'staff'],
+        'booking_contract_draft' => ['customer'],
         'booking_cancelled' => ['customer', 'renter', 'staff'],
         'cancellation_requested' => ['customer', 'renter', 'staff'],
         'booking_payment_review' => ['staff'],
@@ -29,7 +30,7 @@ class OutboundMail
         }
 
         $revision = $event === 'refund_registered' ? $booking->refunded_cents : 0;
-        $this->enqueue($event, $revision, $booking->email, $booking->organization, [
+        $payload = [
             'record_type' => 'booking',
             'record_id' => $booking->getKey(),
             'reference' => $booking->reference,
@@ -41,7 +42,14 @@ class OutboundMail
             'cause' => $booking->cancellation_details['cause'] ?? null,
             'is_booking_service' => BookingPaymentPolicy::isService($booking->quote_snapshot ?? []),
             'has_special_requests' => filled($booking->quote_snapshot['booking_details']['special_requests'] ?? null),
-        ]);
+        ];
+        $this->enqueue($event, $revision, $booking->email, $booking->organization, $payload);
+        if ($event === 'booking_paid' && $booking->payment_method === 'stripe' && $payload['is_booking_service']) {
+            /** Un errore nel PDF può essere riprovato senza ritardare la conferma di prenotazione. */
+            $this->enqueue('booking_contract_draft', 0, $booking->email, $booking->organization, $payload + [
+                'rental_id' => $booking->rental_id,
+            ]);
+        }
     }
 
     public function forEnquiry(string $event, AmdRentEnquiry $case): void

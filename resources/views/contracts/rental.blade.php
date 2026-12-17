@@ -235,7 +235,7 @@
 <html lang="it">
 <head>
     <meta charset="utf-8">
-    <title>Contratto di noleggio{{ $contractNumber !== '' ? ' '.$contractNumber : '' }}</title>
+    <title>{{ !empty($booking_draft) ? 'Bozza del contratto di noleggio' : 'Contratto di noleggio' }}{{ $contractNumber !== '' ? ' '.$contractNumber : '' }}</title>
     <style>
         body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 12px; color: #111; }
         h1, h2 { margin: 0 0 6px; }
@@ -365,7 +365,10 @@
         </tr>
     </table>
 
-    <h1>Contratto di noleggio veicolo</h1>
+    <h1>{{ !empty($booking_draft) ? 'Bozza del contratto di noleggio' : 'Contratto di noleggio veicolo' }}</h1>
+    @if(!empty($booking_draft))
+        <p>Il noleggiatore verificherà i dati per la firma al ritiro.</p>
+    @endif
 
     <div class="muted">
         @if($isBlankEmergencyContract)

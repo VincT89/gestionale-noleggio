@@ -202,12 +202,11 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
     {
         $this->car(['driver_age_supplements' => $this->ageRules()]);
         AmdRentOption::create(['organization_id' => 1, 'kind' => 'standard', 'name' => 'Standard', 'published' => true,
-            'coverage' => ['kasko' => null], 'franchise_multipliers' => ['kasko' => 30000]]);
+            'coverage' => ['kasko' => null]]);
         $plus = AmdRentOption::create(['organization_id' => 1, 'kind' => 'plus', 'name' => 'AMD Plus', 'published' => true,
-            'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800, 'depositable' => true,
-            'coverage' => ['kasko' => null], 'franchise_multipliers' => ['kasko' => 15000]]);
+            'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800, 'depositable' => true]);
         $page = $this->checkout(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_18_21'])
-            ->assertSee('3.000,00 €')->assertSee('1.500,00 €')->assertSee('+88,00 € per il noleggio');
+            ->assertSee('1.000,00 €')->assertSee('333,33 €')->assertSee('+88,00 € per il noleggio');
         $car = BookingOptions::withAgreedOptions($page->viewData('car'), $page->viewData('bookingOptions') + ['selected_extras' => $page->viewData('bookingOptions')['extras']]);
         $this->assertSame(19800, $car['total_cents']);
         $this->assertSame(1980, DeliveryQuotes::onlineDue($car));
@@ -216,7 +215,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
         $this->assertSame(2970, DeliveryQuotes::onlineDue($legacy));
         $this->post(route('public-cars.booking.store', 1), $this->form($page, ['extras' => [$plus->id], 'displayed_total_cents' => 19800]))->assertStatus(303);
         $this->assertSame(50000, PublicBooking::sole()->deposit_cents);
-        $this->assertSame('1500.00', PublicBooking::sole()->rental->coverage->franchise_kasko);
+        $this->assertSame('333.33', PublicBooking::sole()->rental->coverage->franchise_kasko);
     }
 
     public function test_delivery_age_terms_can_be_retained_when_the_current_price_changes(): void
@@ -415,8 +414,7 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
     {
         $this->car(['driver_age_supplements' => $this->ageRules(), 'free_mileage_supplement' => ['amount_cents' => 1500, 'unit' => 'day']]);
         $plus = AmdRentOption::create(['organization_id' => 1, 'kind' => 'plus', 'name' => 'AMD Plus', 'published' => true,
-            'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800,
-            'coverage' => ['kasko' => 50000]]);
+            'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800]);
         $page = $this->checkout(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_18_21']);
         $this->post(route('public-cars.booking.store', 1), $this->form($page, [
             'mileage_formula' => 'libera', 'extras' => [$plus->id], 'displayed_total_cents' => 21300,

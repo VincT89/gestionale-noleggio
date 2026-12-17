@@ -42,13 +42,13 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
     public function test_current_checkout_displays_total_service_and_full_rental_separately_and_exports_the_real_view(): void
     {
         AmdRentOption::create(['organization_id' => 1, 'kind' => 'standard', 'name' => 'AMD Standard',
-            'published' => true, 'coverage' => ['rca' => 150000, 'furto_incendio' => 300000, 'kasko' => null], 'franchise_multipliers' => ['kasko' => 30000]]);
+            'published' => true, 'coverage' => ['furto_incendio' => null, 'kasko' => null]]);
         AmdRentOption::create(['organization_id' => 1, 'kind' => 'plus', 'name' => 'AMD Plus', 'published' => true,
-            'coverage' => ['rca' => 50000, 'furto_incendio' => 150000, 'kasko' => null], 'franchise_multipliers' => ['kasko' => 15000],
             'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800,
             'description' => 'Riduzione dimostrativa delle franchigie.', 'exclusions' => 'Condizioni dimostrative.', 'depositable' => false]);
         $page = $this->checkout()->assertSee('110,00 €')->assertSee('10,00 €')->assertSee('100,00 €')
-            ->assertSee('accept_conditions', false)->assertSee('2.600 km mensili')->assertDontSee('100 km per il periodo');
+            ->assertSee('+88,00 € per il noleggio')->assertSee('accept_conditions', false)
+            ->assertSee('2.600 km mensili')->assertDontSee('100 km per il periodo');
         $this->assertSame(BookingPaymentPolicy::CURRENT, $page->viewData('car')['customer_payment_policy']);
         $this->export('checkout.html', $page->getContent());
         $this->export('conditions.html', $this->get(app(LegalDocuments::class)->bookingUrl())->assertOk()->getContent());
@@ -56,9 +56,21 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
 
     public function test_conditions_must_be_explicitly_accepted_and_match_the_signed_form_version(): void
     {
-        $page = $this->checkout();
+        $service = app(LegalDocuments::class);
+        $previousVersion = 'ed9de04100db3d7af14a605d3112fc3c9d8e9fbbe01c0c45e568a06737b1260a';
+        $page = $this->checkout()->assertSee('name="accept_conditions" type="checkbox" value="1" required', false)
+            ->assertSee('name="legal_documents_version" value="'.$service->currentBookingVersion().'"', false)
+            ->assertSee($service->bookingUrl(), false);
+        $this->assertNotSame($previousVersion, $service->currentBookingVersion());
         $data = $this->submission($page);
         $this->post(route('public-cars.booking.store', 1), array_replace($data, ['accept_conditions' => 0]))
+            ->assertSessionHasErrors('accept_conditions');
+        $previousIntent = json_decode(Crypt::decryptString($data['checkout_token']), true, 32, JSON_THROW_ON_ERROR);
+        $previousIntent['legal_documents_version'] = $previousVersion;
+        $this->post(route('public-cars.booking.store', 1), array_replace($data, [
+            'checkout_token' => Crypt::encryptString(json_encode($previousIntent, JSON_THROW_ON_ERROR)),
+            'legal_documents_version' => $previousVersion,
+        ]))
             ->assertSessionHasErrors('accept_conditions');
         $this->post(route('public-cars.booking.store', 1), array_replace($data, ['legal_documents_version' => str_repeat('f', 64)]))
             ->assertSessionHasErrors('accept_conditions');
@@ -85,17 +97,23 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
         $this->assertSame(1000, $booking->online_due_cents);
         $this->assertSame(11000, $booking->customer_total_cents);
         $this->assertSame(10000, $booking->pickup_due_cents);
-        $this->assertSame(app(LegalDocuments::class)->currentBookingVersion(), $booking->quote_snapshot['legal_documents']['version']);
+        $service = app(LegalDocuments::class);
+        $accepted = $booking->quote_snapshot['legal_documents'];
+        $this->assertSame($service->currentBookingVersion(), $accepted['version']);
+        $this->assertNotNull($accepted['accepted_at']);
         $snapshot = RentalContractSnapshot::where('rental_id', $booking->rental_id)->firstOrFail()->pricing_snapshot;
         $this->assertSame(MileageTerms::CURRENT, $snapshot['mileage_policy']);
         $this->assertSame(2600, $snapshot['monthly_km_limit']);
         $this->assertArrayNotHasKey('included_km_total', $snapshot);
         $this->assertSame(['era', 'integrazione', 'amd-rent', 'allegato-a'], array_column($snapshot['legal_documents']['documents'], 'id'));
+        $this->assertSame(config('legal_documents.current.era'), $snapshot['legal_documents']['documents'][0]['sha256']);
+        $this->assertSame($accepted['documents'], array_slice($snapshot['legal_documents']['documents'], 1));
         $html = view('pdfs.public-booking', ['booking' => $booking, 'car' => $booking->quote_snapshot])->render();
         $this->assertStringContainsString('110,00 EUR', $html);
         $this->assertStringContainsString('Servizio di prenotazione aggiuntivo (10%)', $html);
         $this->assertStringContainsString('100,00 EUR', $html);
-        $this->assertSame(14, substr_count($html, 'src="data:image/png;base64,') - 1);
+        $documents = $service->documentsForSnapshot($accepted);
+        $this->assertSame(count(array_merge(...array_column($documents, 'pages'))), substr_count($html, 'src="data:image/png;base64,') - 1);
         $response = $this->get($booking->pdfUrl())->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->export('booking.pdf', $response->getContent());
     }

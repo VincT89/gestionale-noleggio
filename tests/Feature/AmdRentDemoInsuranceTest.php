@@ -59,8 +59,8 @@ class AmdRentDemoInsuranceTest extends PublicBookingTestCase
         $this->seedProtections();
         $filters = array_replace($this->demoPeriod(), ['driver_age_band' => 'age_18_21']);
         $page = $this->get(route('public-cars.show', ['pricelist' => 1] + $filters))->assertOk()->assertSee('AMD Standard')
-            ->assertSee('AMD Plus')->assertSee('+88,00 € per il noleggio')->assertSee('3.000,00 €')
-            ->assertSee('500,00 €')->assertSee('Catene da neve — demo')->assertSee('Seggiolino — demo')
+            ->assertSee('AMD Plus')->assertSee('+88,00 € per il noleggio')->assertSee('1.500,00 €')
+            ->assertSee('166,67 €')->assertSee('Franchigia azzerata')->assertSee('Catene da neve — demo')->assertSee('Seggiolino — demo')
             ->assertDontSee('Prenota questa auto');
         $this->assertSame(1, $page->viewData('car')['days']);
         $this->assertSame(10000, $page->viewData('car')['vehicle_rental_total_cents']);
@@ -136,23 +136,24 @@ class AmdRentDemoInsuranceTest extends PublicBookingTestCase
         $this->assertSame(50, \App\Models\VehiclePricelist::where('renter_org_id', 2)->whereNotNull('driver_age_supplements')->count());
         $this->assertSame($pricesBefore, DB::table('vehicle_pricelists')->orderBy('id')->get(['id', 'base_daily_cents', 'km_included_per_day', 'extra_km_cents', 'deposit_cents'])->toJson());
         $this->get(route('public-cars.show', array_replace(['pricelist' => 1] + $this->demoPeriod(), ['driver_age_band' => 'age_18_21'])))->assertOk()
-            ->assertSee('3.000,00 €')->assertSee('1.500,00 €')->assertSee('10,00 €')->assertSee('Catene da neve — demo')->assertSee('Seggiolino — demo');
+            ->assertSee('1.500,00 €')->assertSee('Franchigia azzerata')->assertSee('10,00 €')->assertSee('Catene da neve — demo')->assertSee('Seggiolino — demo');
     }
 
-    public function test_earlier_untouched_demo_protections_receive_kasko_once(): void
+    public function test_earlier_untouched_demo_standard_receives_kasko_once(): void
     {
         foreach (['standard' => ['rca' => 150000], 'plus' => ['rca' => 50000]] as $kind => $coverage) {
             AmdRentOption::create(['organization_id' => 2, 'kind' => $kind, 'name' => $kind, 'published' => true,
                 'coverage' => $coverage, 'description' => 'Esempio dimostrativo di coperture e franchigie. Non è un’offerta assicurativa.']);
         }
         $this->seedProtections();
-        foreach (['standard' => 30000, 'plus' => 15000] as $kind => $factor) {
-            $option = AmdRentOption::where('kind', $kind)->sole();
-            $this->assertSame($factor, $option->franchise_multipliers['kasko']);
-            $this->assertSame(2, $option->revision);
-        }
+        $standard = AmdRentOption::where('kind', 'standard')->sole();
+        $plus = AmdRentOption::where('kind', 'plus')->sole();
+        $this->assertSame(['rca' => 150000, 'kasko' => null], $standard->coverage);
+        $this->assertNull($standard->franchise_multipliers);
+        $this->assertSame(['rca' => 50000], $plus->coverage);
         $this->seedProtections();
-        $this->assertSame(2, AmdRentOption::where('kind', 'plus')->sole()->revision);
+        $this->assertSame(2, $standard->fresh()->revision);
+        $this->assertSame(1, $plus->fresh()->revision);
     }
 
     public function test_manual_settings_and_later_disabled_supplements_are_preserved(): void

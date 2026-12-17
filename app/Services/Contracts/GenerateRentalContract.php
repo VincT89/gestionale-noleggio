@@ -38,14 +38,20 @@ class GenerateRentalContract
         });
     }
 
+    public function renderBookingDraft(Rental $rental): string
+    {
+        return $this->generateLocked($rental, forceUnsigned: true, bookingDraft: true);
+    }
+
     private function generateLocked(
         Rental $rental,
         ?array $coverage = null,
         ?array $franchise = null,
         ?int $expectedKm = null,
         bool $forceUnsigned = false,
-        bool $forceSigned = false 
-    ) {
+        bool $forceSigned = false,
+        bool $bookingDraft = false,
+    ): Media|string {
         $rental->refresh();
         $contractRevision = $rental->contractRevision();
         if ($rental->extensions()->whereNull('additional_amount')->exists()) {
@@ -278,13 +284,11 @@ class GenerateRentalContract
         // ✅ NEW — applico l'override tariffa (se presente) come unico campo mutabile dello snapshot
         $pricingSnapshot = $this->applyTariffOverrideToSnapshot($rental, $pricingSnapshot);
 
-        /**
-         * ✅ Freeze-once: se non esiste snapshot in tabella lo salvo ORA,
-         * prima di generare qualsiasi PDF, così anche il firmato "auto" userà lo stesso snapshot.
-         */
-        $this->persistPricingSnapshotOnce($rental, $pricingSnapshot);
-        // ✅ NEW — se lo snapshot esiste già, aggiorno SOLO tariff_override_cents
-        $this->syncTariffOverrideOnly($rental);
+        if (!$bookingDraft) {
+            /** La bozza inviata per email legge lo snapshot della prenotazione senza aggiornare il contratto in ERA. */
+            $this->persistPricingSnapshotOnce($rental, $pricingSnapshot);
+            $this->syncTariffOverrideOnly($rental);
+        }
 
         // ---------------------------------------------------------------------
         // 2.b) NEW — SECONDA GUIDA (da listino attivo del veicolo)
@@ -567,8 +571,6 @@ class GenerateRentalContract
             $lessorSignatureMedia = $renterOrg->getFirstMedia('signature_company');
         }
 
-        $signatureCustomerDataUri = $this->mediaToDataUri($customerSignatureMedia);
-        $signatureLessorDataUri   = $this->mediaToDataUri($lessorSignatureMedia);
         $logoAmdDataUri = $this->fileToDataUri(public_path('images/logo-amd.png'));
         $logoEraDataUri = $this->fileToDataUri(public_path('images/erarent.png'));
 
@@ -578,16 +580,14 @@ class GenerateRentalContract
          * - Firmato: stampare firme
          */
         $renderSignatures = $forceSigned ? true : ($forceUnsigned ? false : (bool) $customerSignatureMedia);
-        // Se non devo renderizzare firme, le "spengo" (così il Blade non le vede)
-        if ($renderSignatures === false) {
-            $signatureCustomerDataUri = null;
-            $signatureLessorDataUri   = null;
-        }
+        $signatureCustomerDataUri = $renderSignatures ? $this->mediaToDataUri($customerSignatureMedia) : null;
+        $signatureLessorDataUri = $renderSignatures ? $this->mediaToDataUri($lessorSignatureMedia) : null;
 
         // ---------------------------------------------------------------------
         // 5) DTO PER BLADE (ESTESO, NON ROTTO)
         // ---------------------------------------------------------------------
         $vars = [
+            'booking_draft' => $bookingDraft,
             'legal_documents_snapshot' => $pricingSnapshot['legal_documents'] ?? null,
             'org' => [
                 'name'    => $lessorOrg?->name ?? '—',
@@ -694,6 +694,9 @@ class GenerateRentalContract
 
         $pdf = app('dompdf.wrapper')->setPaper('a4', 'portrait')->loadHTML($html);
         $binary = $pdf->output();
+        if ($bookingDraft) {
+            return $binary;
+        }
 
         /**
          * ✅ Modalità di salvataggio:

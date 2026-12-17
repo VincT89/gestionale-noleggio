@@ -53,6 +53,8 @@ class PublicCustomerController extends Controller
             if ($locked->cancellation_requested_at !== null) return;
             $locked->setRelation('rental', $rental);
             abort_unless($locked->canRequestCancellation(), 409, 'Contatta l’assistenza AMD Rent per gestire questa prenotazione.');
+            abort_if($request->input('reason') === 'customer' && $locked->isCancellationNoticeTooShort(), 409,
+                'Per chiedere l’annullamento servono almeno '.PublicBooking::CANCELLATION_NOTICE_HOURS.' ore di preavviso. Contatta l’assistenza AMD Rent.');
 
             $validator = Validator::make($request->all(), [
                 'reason' => ['required', Rule::in(array_keys(PublicBooking::CANCELLATION_REQUEST_REASONS))],

@@ -66,7 +66,9 @@ class RentalMediaController extends Controller
 
             // 2) Duplico sulla checklist senza riusare l'UploadedFile
             if ($pickup && !$rental->contractRevision()) {
-                $mediaRental->copy($pickup, 'signatures');
+                $mediaRental->copy($pickup, 'signatures', fileAdderCallback: fn ($file) => $file->withCustomProperties(
+                    $mediaRental->custom_properties + ['copied_from_signed_contract' => $mediaRental->getKey()],
+                ));
             }
 
             return response()->json(['ok' => true], \Symfony\Component\HttpFoundation\Response::HTTP_CREATED);

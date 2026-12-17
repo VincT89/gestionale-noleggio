@@ -3,7 +3,7 @@
 namespace App\Mail;
 
 use Illuminate\Mail\Mailable;
-use Illuminate\Mail\Mailables\{Address, Content, Envelope};
+use Illuminate\Mail\Mailables\{Address, Attachment, Content, Envelope};
 
 class AmdRentOperationalMail extends Mailable
 {
@@ -12,7 +12,15 @@ class AmdRentOperationalMail extends Mailable
         private readonly string $audience,
         private readonly array $payload,
         private readonly ?string $url,
+        private readonly ?string $contractDraft = null,
     ) {}
+
+    public function attachments(): array
+    {
+        return $this->contractDraft === null ? [] : [Attachment::fromData(
+            fn () => $this->contractDraft, 'bozza-contratto-'.$this->payload['reference'].'.pdf',
+        )->withMime('application/pdf')];
+    }
 
     public function envelope(): Envelope
     {
@@ -68,6 +76,11 @@ class AmdRentOperationalMail extends Mailable
                 'Prenotazione confermata',
                 'Abbiamo ricevuto il pagamento della quota online. Nel riepilogo trovi i dettagli del ritiro e i recapiti del noleggiatore.',
                 'La quota online è stata pagata. Apri la prenotazione per verificare l’appuntamento e le condizioni del ritiro.',
+            ],
+            'booking_contract_draft' => [
+                'Bozza del contratto di noleggio',
+                'In allegato trovi la bozza del contratto. Al ritiro il noleggiatore verificherà i dati per la firma. Riceverai via email la copia firmata.',
+                '',
             ],
             'cancellation_requested' => [
                 'Richiesta di annullamento ricevuta',

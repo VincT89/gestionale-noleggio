@@ -73,6 +73,164 @@
             "height": 2105
           }
         ]
+      },
+      "4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c": {
+        "id": "amd-rent",
+        "title": "Condizioni generali AMD Rent",
+        "sha256": "4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c",
+        "renderer": "pdftoppm 26.11.0",
+        "dpi": 180,
+        "pages": [
+          {
+            "number": 1,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-01.png",
+            "sha256": "f469e27e34a8b0823186b4b4a12c91e391e9e7a481a07c71e4b4ace7d29f572e",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 2,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-02.png",
+            "sha256": "1a998ae10a020aae5acf7164860ed1e95411e711f2e56e88d33796e7b608fe21",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 3,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-03.png",
+            "sha256": "0f895599908dd673cca518d7e1a04431a8d7ed38ed4f1123de664a604c817df0",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 4,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-04.png",
+            "sha256": "bbaa6fda4793db6a64900aba0de053cd1417d5adf58cdfe89041b0d955cc71c1",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 5,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-05.png",
+            "sha256": "c418ace7cd1e4457093902845994c8f134cccdb43264acc254998fe545d31434",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 6,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-06.png",
+            "sha256": "6ed0de8006fd83b09cf9e8a8f8ba7e8d3c3b20af6eee37ee67fd6d2a7ed6ab87",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 7,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-07.png",
+            "sha256": "eb79d6a66c18d0bfbd0edd6613e1f91b97c19e10c47109cd3d498961df46e9c6",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 8,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-08.png",
+            "sha256": "3b982b03cb7d86faa40ecf49eecb119120ee042266aec2057f71c75266bd18cd",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 9,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-09.png",
+            "sha256": "2639dfc20c37e95b195c4214d7290057e7f262b83513c9322c0a2f083533df80",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 10,
+            "path": "legal-documents/amd-rent/4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c/page-10.png",
+            "sha256": "cc151ce5d3c1223ad774362482ea8c05a5aca3f2933d041e81dc1c968755a76b",
+            "width": 1489,
+            "height": 2105
+          }
+        ]
+      },
+      "fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1": {
+        "id": "amd-rent",
+        "title": "Condizioni generali AMD Rent",
+        "sha256": "fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1",
+        "renderer": "pdftoppm 26.11.0",
+        "dpi": 180,
+        "pages": [
+          {
+            "number": 1,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-01.png",
+            "sha256": "f469e27e34a8b0823186b4b4a12c91e391e9e7a481a07c71e4b4ace7d29f572e",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 2,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-02.png",
+            "sha256": "76068c1c89fc268e2209df5204b442a8ab6c2776da5c6c438acd41e8f622bda4",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 3,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-03.png",
+            "sha256": "0f895599908dd673cca518d7e1a04431a8d7ed38ed4f1123de664a604c817df0",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 4,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-04.png",
+            "sha256": "bbaa6fda4793db6a64900aba0de053cd1417d5adf58cdfe89041b0d955cc71c1",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 5,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-05.png",
+            "sha256": "c418ace7cd1e4457093902845994c8f134cccdb43264acc254998fe545d31434",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 6,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-06.png",
+            "sha256": "6ed0de8006fd83b09cf9e8a8f8ba7e8d3c3b20af6eee37ee67fd6d2a7ed6ab87",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 7,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-07.png",
+            "sha256": "eb79d6a66c18d0bfbd0edd6613e1f91b97c19e10c47109cd3d498961df46e9c6",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 8,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-08.png",
+            "sha256": "3b982b03cb7d86faa40ecf49eecb119120ee042266aec2057f71c75266bd18cd",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 9,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-09.png",
+            "sha256": "2639dfc20c37e95b195c4214d7290057e7f262b83513c9322c0a2f083533df80",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 10,
+            "path": "legal-documents/amd-rent/fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1/page-10.png",
+            "sha256": "cc151ce5d3c1223ad774362482ea8c05a5aca3f2933d041e81dc1c968755a76b",
+            "width": 1489,
+            "height": 2105
+          }
+        ]
       }
     },
     "era": {
@@ -101,6 +259,36 @@
             "number": 3,
             "path": "legal-documents/era/926fdd15393ff648633534444aa386d48738d3ecccd2a0b0f6fda079a9edeb19/page-03.png",
             "sha256": "55508bcee5686374708f9181e97c018cdcb4540d473fd8c37a6812eb0dade057",
+            "width": 1489,
+            "height": 2105
+          }
+        ]
+      },
+      "76e688efade530f20ff87c8510920687759f143bc3baae0eba381cc7dc37de8f": {
+        "id": "era",
+        "title": "Condizioni generali ERA",
+        "sha256": "76e688efade530f20ff87c8510920687759f143bc3baae0eba381cc7dc37de8f",
+        "renderer": "pdftoppm 26.11.0",
+        "dpi": 180,
+        "pages": [
+          {
+            "number": 1,
+            "path": "legal-documents/era/76e688efade530f20ff87c8510920687759f143bc3baae0eba381cc7dc37de8f/page-01.png",
+            "sha256": "65b63741e9153fc78dfd492a14dce25b835b8f5c94fe1acf8c6cc3fcf5de7adb",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 2,
+            "path": "legal-documents/era/76e688efade530f20ff87c8510920687759f143bc3baae0eba381cc7dc37de8f/page-02.png",
+            "sha256": "f9181225c73ffdbfdf79d61efb75702b3a5e1f0b1392c1212712f7f19116b743",
+            "width": 1489,
+            "height": 2105
+          },
+          {
+            "number": 3,
+            "path": "legal-documents/era/76e688efade530f20ff87c8510920687759f143bc3baae0eba381cc7dc37de8f/page-03.png",
+            "sha256": "4652afc5f778e24a14754f9e3f42f56ef602eb26fe7541239fbe9f7b6281265a",
             "width": 1489,
             "height": 2105
           }
@@ -184,6 +372,34 @@
       {
         "id": "amd-rent",
         "sha256": "3188251a3b61dd601363e34db3b6b98aac26f32de68ea1aebcfb1eac72843b09"
+      },
+      {
+        "id": "allegato-a",
+        "sha256": "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0"
+      }
+    ],
+    "2c71f9992cfd2eda6779ccecf988b04e87e98665515732bef1c45545f1c314ee": [
+      {
+        "id": "integrazione",
+        "sha256": "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139"
+      },
+      {
+        "id": "amd-rent",
+        "sha256": "4be9310fd762fb4c11a7f311ad53d876c5806f9f5d42cf420d41293b6443901c"
+      },
+      {
+        "id": "allegato-a",
+        "sha256": "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0"
+      }
+    ],
+    "0429bc37bc87b9a374e3f0e4d5d3cb8c077b595a9b09c8d8cb85fec66de969f8": [
+      {
+        "id": "integrazione",
+        "sha256": "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139"
+      },
+      {
+        "id": "amd-rent",
+        "sha256": "fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1"
       },
       {
         "id": "allegato-a",

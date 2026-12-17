@@ -30,8 +30,8 @@
                 @php
                     $items = $optionsByKind[$kind];
                     $description = match ($kind) {
-                        'standard' => 'Inclusa nel noleggio. Qui scegli le coperture di base e le relative franchigie.',
-                        'plus' => 'Il cliente può aggiungerla per ridurre le franchigie. Qui imposti la riduzione e il prezzo.',
+                        'standard' => 'Inclusa nel noleggio. Scegli le coperture di base. Gli importi delle franchigie arrivano dalle schede delle auto.',
+                        'plus' => 'Riduce automaticamente le franchigie delle coperture Standard. Qui imposti il prezzo del supplemento.',
                         'service' => 'Accessori e servizi che il cliente può aggiungere, come seggiolino o seconda guida.',
                     };
                 @endphp

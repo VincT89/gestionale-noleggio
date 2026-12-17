@@ -23,8 +23,8 @@ RENDERER_VERSION = "26.11.0"
 DPI = 180
 SOURCES = [
     ("integrazione", "Condizioni delle prenotazioni online", "Integrazione_AMD_Rent_prenotazioni_online.pdf", "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139", 1),
-    ("amd-rent", "Condizioni generali AMD Rent", "AMD RENT Condiz. generali senza elenco.pdf", "3188251a3b61dd601363e34db3b6b98aac26f32de68ea1aebcfb1eac72843b09", 9),
-    ("era", "Condizioni generali ERA", "ERA_Condizioni_Generali_13_articoli.pdf", "926fdd15393ff648633534444aa386d48738d3ecccd2a0b0f6fda079a9edeb19", 3),
+    ("amd-rent", "Condizioni generali AMD Rent", "AMD RENT Condiz. generali - 2026-12-17.pdf", "fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1", 10),
+    ("era", "Condizioni generali ERA", "ERA_Condizioni_Generali_13_articoli - 2026-12-16.pdf", "76e688efade530f20ff87c8510920687759f143bc3baae0eba381cc7dc37de8f", 3),
     ("allegato-a", "Allegato A — Tariffario", "AMD_RENT_Allegato_A_aggiornato.pdf", "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0", 4),
 ]
 
@@ -131,7 +131,8 @@ def main():
     else:
         manifest.setdefault("booking_versions", {})[version_id] = references
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print("Verified 4 source PDFs and 17 immutable legal page images.")
+    page_count = sum(count for _, _, _, _, count in SOURCES)
+    print(f"Verified {len(SOURCES)} source PDFs and {page_count} immutable legal page images.")
 
 
 if __name__ == "__main__":

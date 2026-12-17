@@ -8,7 +8,7 @@ return [
         [
             'n' => 1,
             'title' => "Requisiti per il noleggio",
-            'body' => "Per noleggiare un veicolo è necessario avere almeno 21 anni compiuti e una patente di guida di categoria B in corso di validità da almeno 12 mesi. Per i veicoli speciali e Luxury l’età minima è di 24 anni, fermo restando il requisito della patente. Il cliente deve essere titolare di una carta di credito idonea a garanzia e presentare un documento di identità valido e il codice fiscale (o passaporto per i non residenti in Italia). Eventuali conducenti aggiuntivi devono essere autorizzati dall’Agenzia di Noleggio e comportano il supplemento previsto dal tariffario applicabile.",
+            'body' => "Per noleggiare un veicolo è necessario avere almeno 18 anni compiuti e una patente di guida di categoria B in corso di validità. Per i veicoli speciali e Luxury l’età minima è di 27 anni con patente da almeno 12 mesi., fermo restando il requisito della patente. Il cliente deve essere titolare di una o più carte di credito idonee a garanzia e presentare un documento di identità valido e il codice fiscale (o passaporto per i non residenti in Italia). Eventuali conducenti aggiuntivi devono essere autorizzati dall’Agenzia di Noleggio e comportano il supplemento previsto dal tariffario applicabile.",
         ],
         [
             'n' => 2,

@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 class BookingOptions
 {
     public const MAX_MONEY_CENTS = 9999999999;
+    private const PLUS_THEFT_FIRE_REDUCTION_CENTS = 200000;
 
     public function catalog(array $car): array
     {
@@ -30,13 +31,13 @@ class BookingOptions
         foreach (AmdRentOption::COVERAGES as $key => $label) {
             $included = $key === 'rca' || array_key_exists($key, $standard?->coverage ?? []);
             $coverage[$key] = ['label' => $label, 'included' => $included,
-                'franchise_cents' => $included ? $this->franchiseCents($standard, $vehicle, $key) : null];
+                'franchise_cents' => $included ? self::vehicleFranchiseCents($vehicle, $key) : null];
         }
 
         $extras = [];
         $plus = $options->firstWhere('kind', 'plus');
         if ($plus && ($plus->price_unit !== 'multiplier' || $plus->price_multiplier_bps !== null)) {
-            $changes = $this->plusCoverage($plus, $vehicle, $coverage);
+            $changes = $this->plusCoverage($plus, $coverage);
             if ($plus->protection_type === 'reduction' && $changes !== []) {
                 $extras[] = $this->extra($plus, $car) + ['coverage' => $changes];
             }
@@ -152,41 +153,39 @@ class BookingOptions
         return $attributes;
     }
 
-    private function franchiseCents(?AmdRentOption $option, Vehicle $vehicle, string $key): ?int
+    public static function vehicleFranchiseCents(Vehicle $vehicle, string $key): ?int
     {
         $column = AmdRentOption::VEHICLE_FRANCHISES[$key] ?? null;
         if ($column === null) {
             return null;
         }
-        $fixed = $option?->coverage[$key] ?? null;
-        if ($fixed !== null) {
-            return (int) $fixed;
-        }
         $base = $vehicle->{$column};
-        if ($base === null || $base > self::MAX_MONEY_CENTS) {
-            return null;
-        }
-
-        $factor = $option?->franchise_multipliers[$key] ?? AmdRentOption::MULTIPLIER_SCALE;
-        $amount = self::multiplyCents((int) $base, $factor);
-
-        return $amount <= self::MAX_MONEY_CENTS ? $amount : null;
+        return $base !== null && $base >= 0 && $base <= self::MAX_MONEY_CENTS ? (int) $base : null;
     }
 
-    private function plusCoverage(AmdRentOption $option, Vehicle $vehicle, array $coverage): array
+    /** Lavorare in centesimi evita che un moltiplicatore approssimato cambi l’arrotondamento. */
+    public static function reducedFranchiseCents(string $key, int $standardCents): int
+    {
+        return $key === 'furto_incendio'
+            ? max(0, $standardCents - self::PLUS_THEFT_FIRE_REDUCTION_CENTS)
+            : intdiv($standardCents + 1, 3);
+    }
+
+    private function plusCoverage(AmdRentOption $option, array $coverage): array
     {
         $changes = [];
-        foreach (array_keys($option->coverage ?? []) as $key) {
-            $standard = $coverage[$key];
-            $cents = $this->franchiseCents($option, $vehicle, $key);
-            if ($key !== 'assistenza' && $cents === null) {
-                return [];
-            }
-            if ($standard['included'] && ($key === 'assistenza'
-                || ($standard['franchise_cents'] !== null && $cents >= $standard['franchise_cents']))) {
+        foreach (array_keys(AmdRentOption::VEHICLE_FRANCHISES) as $key) {
+            $standardCents = $coverage[$key]['franchise_cents'];
+            if ($standardCents === null) {
                 continue;
             }
-            $changes[$key] = ['label' => $standard['label'], 'included' => true, 'franchise_cents' => $cents];
+            $reducedCents = self::reducedFranchiseCents($key, $standardCents);
+            if ($reducedCents < $standardCents) {
+                $changes[$key] = array_replace($coverage[$key], ['franchise_cents' => $reducedCents]);
+            }
+        }
+        if (!$coverage['assistenza']['included'] && array_key_exists('assistenza', $option->coverage ?? [])) {
+            $changes['assistenza'] = array_replace($coverage['assistenza'], ['included' => true]);
         }
 
         return $changes;

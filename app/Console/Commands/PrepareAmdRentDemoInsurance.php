@@ -47,8 +47,8 @@ class PrepareAmdRentDemoInsurance extends Command
             }
             $this->table(['ID DEMO', 'Noleggiatore', 'Auto demo', 'Listini attivi', 'Listini non demo o da verificare'], $rows);
             $this->line('Obiettivo: almeno '.$minimum.' auto demo. Le eventuali nuove copie riprendono un’auto demo attiva, con targa distinta e tariffa dimostrativa di 100 EUR/giorno. Tariffe, chilometri e cauzioni già configurati restano invariati.');
-            $this->line('Esempio: Standard RCA 1.500 EUR e furto 3.000 EUR; Plus RCA 500 EUR e furto 1.500 EUR. Tariffa auto con Plus: moltiplicatore 1,88.');
-            $this->line('Nuovi esempi demo: Kasko base 1.000 EUR se mancante, Standard ×3 e Plus ×1,5; età 21 anni +10 EUR/giorno, 22–23 anni e 24 anni o più senza supplemento.');
+            $this->line('Lo Standard usa le franchigie della scheda vettura. AMD Plus divide per tre quelle RCA, Kasko e cristalli, e riduce Furto/Incendio di 2.000 EUR fino a zero. La tariffa auto con Plus usa il moltiplicatore 1,88.');
+            $this->line('Nuovi esempi demo: franchigia Kasko 1.000 EUR se mancante; età 21 anni +10 EUR/giorno, 22–23 anni e 24 anni o più senza supplemento.');
             $this->line('Standard e SUV richiedono almeno 21 anni, Luxury e speciali 24 anni. La categoria va scelta esplicitamente dall’Admin nei segmenti; il comando non assegna categorie mancanti e non converte supplementi già configurati.');
             $this->line('Accessori demo: catene da neve 10 EUR/noleggio e seggiolino 5 EUR/giorno. Tutti gli importi sono dimostrativi e modificabili dall’Admin in ERA.');
             if (!$this->option('apply')) {
@@ -72,8 +72,8 @@ class PrepareAmdRentDemoInsurance extends Command
                 $addedCars = $this->completeCars($organization, $prices, $minimum);
                 $created = 0;
                 foreach ([
-                    'standard' => ['name' => 'Protezione standard', 'coverage' => ['rca' => 150000, 'furto_incendio' => 300000, 'kasko' => null], 'franchise_multipliers' => ['kasko' => 30000]],
-                    'plus' => ['name' => 'AMD Plus', 'coverage' => ['rca' => 50000, 'furto_incendio' => 150000, 'kasko' => null], 'franchise_multipliers' => ['kasko' => 15000],
+                    'standard' => ['name' => 'Protezione standard', 'coverage' => ['rca' => null, 'furto_incendio' => null, 'kasko' => null]],
+                    'plus' => ['name' => 'AMD Plus',
                         'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800,
                         'depositable' => true, 'commissionable' => true],
                 ] as $kind => $values) {
@@ -120,17 +120,15 @@ class PrepareAmdRentDemoInsurance extends Command
             $count++;
         }
         $coverages = 0;
-        foreach (['standard' => 30000, 'plus' => 15000] as $kind => $factor) {
-            $option = AmdRentOption::where('organization_id', $organization->id)->where('kind', $kind)
-                ->whereNull('vehicle_id')->whereNull('vehicle_product_id')->lockForUpdate()->first();
-            /** Only untouched records created by the earlier demo command receive the new Kasko rule. */
-            if (!$option || $option->revision !== 1 || $option->description !== self::DEMO_DESCRIPTION
-                || array_key_exists('kasko', $option->coverage ?? [])) continue;
-            $option->coverage = ($option->coverage ?? []) + ['kasko' => null];
-            $option->franchise_multipliers = ($option->franchise_multipliers ?? []) + ['kasko' => $factor];
-            $option->revision++;
-            $option->save();
-            $coverages++;
+        $standard = AmdRentOption::where('organization_id', $organization->id)->where('kind', 'standard')
+            ->whereNull('vehicle_id')->whereNull('vehicle_product_id')->lockForUpdate()->first();
+        /** AMD Plus inherits Kasko from Standard. Only complete untouched Standard demo profiles. */
+        if ($standard && $standard->revision === 1 && $standard->description === self::DEMO_DESCRIPTION
+            && !array_key_exists('kasko', $standard->coverage ?? [])) {
+            $standard->coverage = ($standard->coverage ?? []) + ['kasko' => null];
+            $standard->revision++;
+            $standard->save();
+            $coverages = 1;
         }
         $services = 0;
         foreach (['Catene da neve — demo' => ['price_cents' => 1000, 'price_unit' => 'rental'],

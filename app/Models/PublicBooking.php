@@ -9,6 +9,8 @@ use App\Services\AmdRent\BookingPaymentPolicy;
 
 class PublicBooking extends Model
 {
+    public const CANCELLATION_NOTICE_HOURS = 48;
+
     public const CANCELLATION_REQUEST_REASONS = [
         'customer' => 'Devo rinunciare al noleggio',
         'supplier' => 'Il noleggiatore ha segnalato un problema con la consegna',
@@ -47,6 +49,14 @@ class PublicBooking extends Model
     {
         return $this->cancellation_requested_at === null && $this->reservedBeforeHandover()
             && $this->pickup_at->isFuture() && in_array($this->payment_status, ['paid', 'pickup'], true);
+    }
+
+    public function isCancellationNoticeTooShort(): bool
+    {
+        /** Calcola le ore effettive di preavviso anche quando cambia l’ora legale. */
+        $minimumPickup = now()->utc()->addHours(self::CANCELLATION_NOTICE_HOURS);
+
+        return $this->pickup_at->lt($minimumPickup);
     }
 
     public function requiresCancellationFeeAcknowledgement(): bool

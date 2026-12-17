@@ -41,6 +41,11 @@ class MediaObserver
         }
 
         $owner = $media->model;
+        if ($normalizedCollection === 'signatures' && $owner instanceof RentalChecklist
+            && $media->getCustomProperty('copied_from_signed_contract')) {
+            /** Il contratto originale sul noleggio attiva già l’invio al cliente. */
+            return;
+        }
         $rental = $this->resolveRental($owner);
 
         if (!$rental instanceof Rental) {

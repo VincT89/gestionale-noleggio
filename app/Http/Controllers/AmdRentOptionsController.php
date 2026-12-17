@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\{AmdRentOption, Organization, Vehicle, VehiclePricelist};
+use App\Services\AmdRent\BookingOptions;
 use App\Support\AmdRentAccess;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -67,15 +68,25 @@ class AmdRentOptionsController extends Controller
         $vehicles = $this->eligibleVehicles($organization->id);
         $targets = $this->targets($vehicles);
         $targets += [$option->scopeKey() => 'Destinazione non più disponibile'];
-        $previewVehicles = $option->kind === 'service' ? [] : $vehicles->map(fn (Vehicle $vehicle) => [
-            'id' => (string) $vehicle->id,
-            'group' => $vehicle->vehicle_product_id ? 'product:'.$vehicle->vehicle_product_id : null,
-            'label' => $targets['vehicle:'.$vehicle->id],
-            'franchises' => array_map(
-                fn (string $column) => $vehicle->{$column} === null ? null : (string) $vehicle->{$column},
-                AmdRentOption::VEHICLE_FRANCHISES,
-            ),
-        ])->all();
+        $previewVehicles = $option->kind === 'service' ? [] : $vehicles->map(function (Vehicle $vehicle) use ($option, $targets) {
+            $franchises = [];
+            $reducedFranchises = [];
+            foreach (array_keys(AmdRentOption::VEHICLE_FRANCHISES) as $key) {
+                $base = BookingOptions::vehicleFranchiseCents($vehicle, $key);
+                $franchises[$key] = $base === null ? null : (string) $base;
+                if ($option->kind === 'plus') {
+                    $reducedFranchises[$key] = $base === null ? null : (string) BookingOptions::reducedFranchiseCents($key, $base);
+                }
+            }
+
+            return [
+                'id' => (string) $vehicle->id,
+                'group' => $vehicle->vehicle_product_id ? 'product:'.$vehicle->vehicle_product_id : null,
+                'label' => $targets['vehicle:'.$vehicle->id],
+                'franchises' => $franchises,
+                'reducedFranchises' => $reducedFranchises,
+            ];
+        })->all();
 
         return view('amd-rent.options.form', compact('organization', 'option', 'targets', 'previewVehicles'));
     }
@@ -118,10 +129,9 @@ class AmdRentOptionsController extends Controller
             'description' => [Rule::requiredIf($isPlus && $published), 'nullable', 'string', 'max:2400'],
             'exclusions' => [Rule::requiredIf($isPlus && $published), 'nullable', 'string', 'max:2400'],
             'coverage' => ['nullable', 'array:'.implode(',', array_keys(AmdRentOption::COVERAGES))],
+            /** A form already open at deploy may still submit the old franchise fields. */
             'coverage.*' => ['array:included,franchise,multiplier'],
             'coverage.*.included' => ['nullable', 'boolean'],
-            'coverage.*.franchise' => $amountRules,
-            'coverage.*.multiplier' => ['min:0', ...$multiplierRules],
         ];
         if (!$isStandard) {
             $rules += [
@@ -144,14 +154,13 @@ class AmdRentOptionsController extends Controller
 
         $data = $request->validate($rules, [], [
             'scope' => 'destinatari', 'description' => 'descrizione', 'exclusions' => 'esclusioni',
-            'coverage.*.franchise' => 'franchigia',
-            'price_multiplier' => 'moltiplicatore della tariffa', 'coverage.*.multiplier' => 'moltiplicatore della franchigia',
+            'price_multiplier' => 'moltiplicatore della tariffa',
             'price' => 'prezzo', 'price_unit' => 'modalità di prezzo', 'protection_type' => 'tipo di protezione',
             'provider' => 'fornitore della polizza', 'name' => 'nome del servizio',
         ]);
 
-        [$coverage, $franchiseMultipliers] = $this->coverage($data['coverage'] ?? [], $kind, $data['protection_type'] ?? null, $published);
-        $option = DB::transaction(function () use ($organizationId, $kind, $id, $data, $coverage, $franchiseMultipliers, $published) {
+        $coverage = $this->coverage($data['coverage'] ?? [], $kind);
+        $option = DB::transaction(function () use ($organizationId, $kind, $id, $data, $coverage, $published) {
             /** Checkout uses the same organization lock when validating the accepted prices. */
             Organization::where('is_active', true)->lockForUpdate()->findOrFail($organizationId);
             $option = $id ? AmdRentOption::where('organization_id', $organizationId)->lockForUpdate()->findOrFail($id)
@@ -183,7 +192,6 @@ class AmdRentOptionsController extends Controller
                 'description' => $data['description'] ?? null,
                 'exclusions' => $data['exclusions'] ?? null,
                 'coverage' => $coverage ?: null,
-                'franchise_multipliers' => $franchiseMultipliers ?: null,
                 'protection_type' => $data['protection_type'] ?? null,
                 'provider' => ($data['protection_type'] ?? null) === 'policy' ? ($data['provider'] ?? null) : null,
                 'price_cents' => isset($data['price']) ? (int) round($data['price'] * 100) : null,
@@ -205,39 +213,20 @@ class AmdRentOptionsController extends Controller
             ->with('status', $option->published ? 'Configurazione pubblicata.' : 'Configurazione salvata in bozza.');
     }
 
-    private function coverage(array $input, string $kind, ?string $type, bool $published): array
+    private function coverage(array $input, string $kind): array
     {
-        if ($kind === 'service' || $type === 'policy') {
-            return [[], []];
-        }
-
-        $coverage = [];
-        $multipliers = [];
-        foreach (AmdRentOption::COVERAGES as $key => $label) {
-            if (($key !== 'rca' || $kind !== 'standard') && empty($input[$key]['included'])) {
-                continue;
-            }
-            if ($key === 'assistenza') {
+        $coverage = $kind === 'standard' ? ['rca' => null] : [];
+        $selectable = match ($kind) {
+            'standard' => array_diff(array_keys(AmdRentOption::COVERAGES), ['rca']),
+            'plus' => ['assistenza'],
+            default => [],
+        };
+        foreach ($selectable as $key) {
+            if (!empty($input[$key]['included'])) {
                 $coverage[$key] = null;
-                continue;
             }
-            $value = $input[$key]['franchise'] ?? null;
-            $multiplier = $input[$key]['multiplier'] ?? null;
-            if ($value !== null && $multiplier !== null) {
-                throw ValidationException::withMessages(['coverage.'.$key.'.multiplier' => 'Scegli un importo fisso oppure un moltiplicatore per '.$label.'.']);
-            }
-            if ($kind === 'plus' && $published && $value === null && $multiplier === null) {
-                throw ValidationException::withMessages(['coverage.'.$key.'.franchise' => 'Indica un importo o un moltiplicatore con AMD Plus per '.$label.'.']);
-            }
-            $coverage[$key] = $value === null ? null : (int) round($value * 100);
-            if ($multiplier !== null) {
-                $multipliers[$key] = (int) round($multiplier * AmdRentOption::MULTIPLIER_SCALE);
-            }
-        }
-        if ($kind === 'plus' && $published && $coverage === []) {
-            throw ValidationException::withMessages(['coverage' => 'Indica almeno una copertura o franchigia che cambia con AMD Plus.']);
         }
 
-        return [$coverage, $multipliers];
+        return $coverage;
     }
 }

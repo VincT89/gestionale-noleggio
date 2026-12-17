@@ -3,7 +3,8 @@
 namespace App\Services\AmdRent;
 
 use App\Mail\AmdRentOperationalMail;
-use App\Models\{AmdRentEnquiry, Organization, PublicBooking};
+use App\Models\{AmdRentEnquiry, Organization, PublicBooking, Rental};
+use App\Services\Contracts\GenerateRentalContract;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\{DB, Log, Mail, URL};
 use Illuminate\Support\Str;
@@ -29,8 +30,18 @@ class OutboundMailWorker
                     continue;
                 }
 
+                $contractDraft = null;
+                if ($job->event === 'booking_contract_draft') {
+                    $contractDraft = $this->renderContractDraft($job, $payload);
+                    if ($contractDraft === null) {
+                        $this->finish($job, ['failed_at' => now(), 'last_error' => 'ContractDraftNoLongerAvailable']);
+                        $result['failed']++;
+                        continue;
+                    }
+                }
+
                 $sent = Mail::to($job->recipient)->send(new AmdRentOperationalMail(
-                    $job->event, $job->audience, $payload, $this->link($job->audience, $payload)
+                    $job->event, $job->audience, $payload, $this->link($job->audience, $payload), $contractDraft,
                 ));
                 if (!$sent) {
                     throw new \RuntimeException('Invio non accettato dal mailer.');
@@ -91,6 +102,40 @@ class OutboundMailWorker
     {
         DB::table('amd_rent_mail_outbox')->where('id', $job->id)->where('claim_token', $job->claim_token)
             ->update($result + ['claim_token' => null, 'claimed_until' => null, 'updated_at' => now()]);
+    }
+
+    private function renderContractDraft(object $job, array $data): ?string
+    {
+        if ($job->audience !== 'customer' || $data['record_type'] !== 'booking') {
+            return null;
+        }
+
+        return DB::transaction(function () use ($job, $data) {
+            /** Mantiene lo stesso ordine dei blocchi usato per il pagamento e l’annullamento. */
+            $rental = Rental::whereKey($data['rental_id'])->lockForUpdate()->first();
+            if (!$rental || $rental->status !== 'reserved' || $rental->actual_pickup_at !== null) {
+                return null;
+            }
+
+            $booking = PublicBooking::whereKey($data['record_id'])->where('reference', $data['reference'])
+                ->where('rental_id', $rental->id)->where('organization_id', $rental->organization_id)
+                ->lockForUpdate()->first();
+            if (!$booking || $booking->payment_status !== 'paid' || $booking->payment_method !== 'stripe'
+                || $booking->online_paid_cents <= $booking->refunded_cents
+                || strcasecmp($job->recipient, trim((string) $booking->email)) !== 0) {
+                return null;
+            }
+
+            $customer = $rental->customer()->where('organization_id', $rental->organization_id)->sharedLock()->first();
+            if (!$customer || strcasecmp($job->recipient, trim((string) $customer->email)) !== 0
+                || empty($rental->contractSnapshot?->pricing_snapshot['legal_documents'])
+                || $rental->currentCustomerSignature() || $rental->currentContractDocument('signatures')
+                || $rental->currentContractDocument('rental-contract-signed')) {
+                return null;
+            }
+
+            return app(GenerateRentalContract::class)->renderBookingDraft($rental);
+        });
     }
 
     private function recipientIsCurrent(object $job, array $data): bool
