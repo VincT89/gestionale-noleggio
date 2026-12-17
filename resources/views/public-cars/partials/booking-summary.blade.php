@@ -69,7 +69,7 @@
 <strong class="amd-total" data-options-total>{{ $money($customerTotal) }}</strong><p><span data-options-daily>{{ $money($customerTotal / max(1, $car['days'])) }} al giorno in media.</span>@if(!empty($car['delivery_destination'])) Consegna e ritiro inclusi.@endif</p>
 <p>{{ $car['prices_include_vat'] ? 'IVA inclusa' : 'Importo di listino, IVA da verificare' }}</p>
 @include('public-cars.partials.driver-age-summary')
-@include('public-cars.partials.mileage-deposit-summary')
+@include('public-cars.partials.mileage-deposit-summary', ['showDepositAmount' => isset($booking)])
 @php
     $onlineMode = $currentTerms || (isset($booking) ? $booking->payment_method === 'stripe' : config('amd_rent.payment_mode') === 'stripe');
     $hasOnline = $onlineMode && $online > 0;
@@ -82,12 +82,15 @@
             <div><dt>{{ $schedule['mode'] === 'periodic_30_days' ? 'Pagamenti presso il noleggiatore' : ($currentTerms ? 'Da pagare al ritiro' : 'Saldo previsto al ritiro') }}</dt><dd data-options-balance>@if($schedule['due_cents'] === null)Primo periodo al ritiro, successivi ogni 30 giorni o secondo accordi scritti.@else{{ $money($schedule['due_cents']) }}@endif</dd></div>
             @if(isset($booking))<div><dt>Versato online, al netto dei rimborsi</dt><dd>{{ $money($booking->online_paid_cents - $booking->refunded_cents) }}</dd></div>@endif
         </dl>
-        <p class="amd-booking-payment">La cauzione si gestisce a parte con il noleggiatore.</p>
+        @if(isset($booking))<p class="amd-booking-payment">La cauzione si gestisce a parte con il noleggiatore.</p>@endif
         @include('public-cars.partials.payment-description')
     </div>
 @endif
 @if(!$hasOnline || $liveOptions)
     <p class="amd-booking-payment" data-options-pickup-summary @if($hasOnline) hidden @endif>Pagamento al ritiro. Nessun addebito online.</p>
 @endif
+@endunless
+@unless(isset($booking))
+    <p class="amd-booking-payment">Per questo veicolo potrebbe essere richiesta una cauzione, da versare al noleggiatore al momento del ritiro.</p>
 @endunless
 @if($car['description'])<h3>Condizioni dell’offerta</h3><p class="amd-description">{{ $car['description'] }}</p>@endif

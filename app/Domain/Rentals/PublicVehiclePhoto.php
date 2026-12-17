@@ -2,18 +2,43 @@
 
 namespace App\Domain\Rentals;
 
-use App\Models\Vehicle;
+use App\Models\{Vehicle, VehicleProduct};
 use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
+use League\Flysystem\FilesystemException;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class PublicVehiclePhoto
 {
-    private const MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+    public const MAX_SEGMENT_PHOTO_BYTES = 5 * 1024 * 1024;
 
-    /** @return array{disk: string, path: string, mime_type: string, is_reference: bool}|null */
-    public function forVehicle(Vehicle $vehicle): ?array
+    /** @return array{mime_type: string, is_reference: bool, disk?: string, path?: string, media_id?: int, management_origin?: string}|null */
+    public function forVehicle(Vehicle $vehicle, bool $allowRemote = true): ?array
     {
         $segment = $vehicle->product;
-        if ($segment && $photo = $this->availablePhoto($segment->getMedia('segment_photo'), true)) return $photo;
+        $media = $segment ? $this->segmentMedia($segment) : null;
+        if ($media) {
+            if ($photo = $this->localSegmentMedia($media)) return $photo;
+            if ($allowRemote && ($origin = $this->managementOrigin()) !== null) {
+                return ['management_origin' => $origin, 'media_id' => (int) $media->getKey(),
+                    'mime_type' => $media->mime_type, 'is_reference' => true];
+            }
+        }
+
+        return $this->fallbackPhoto($vehicle);
+    }
+
+    /** @return array{disk: string, path: string, mime_type: string, is_reference: bool, media_id: int}|null */
+    public function localSegmentPhoto(VehicleProduct $segment): ?array
+    {
+        $media = $this->segmentMedia($segment);
+
+        return $media ? $this->localSegmentMedia($media) : null;
+    }
+
+    /** @return array{disk: string, path: string, mime_type: string, is_reference: bool}|null */
+    public function fallbackPhoto(Vehicle $vehicle): ?array
+    {
         if ($photo = $this->availablePhoto($vehicle->getMedia('vehicle_photos'), false)) return $photo;
 
         $make = $this->normalize($vehicle->make);
@@ -25,7 +50,7 @@ class PublicVehiclePhoto
                 continue;
             }
 
-            if (in_array($reference['mime_type'], self::MIME_TYPES, true)
+            if (in_array($reference['mime_type'], VehicleProduct::PHOTO_MIME_TYPES, true)
                 && Storage::disk('car_models')->exists($reference['file'])) {
                 return ['disk' => 'car_models', 'path' => $reference['file'], 'mime_type' => $reference['mime_type'], 'is_reference' => true];
             }
@@ -34,10 +59,44 @@ class PublicVehiclePhoto
         return null;
     }
 
+    private function segmentMedia(VehicleProduct $segment): ?Media
+    {
+        return $segment->getMedia('segment_photo')
+            ->sortByDesc('id')
+            ->first(fn (Media $media) => in_array($media->mime_type, VehicleProduct::PHOTO_MIME_TYPES, true));
+    }
+
+    private function localSegmentMedia(Media $media): ?array
+    {
+        try {
+            $photo = $this->availablePhoto([$media], true);
+        } catch (FilesystemException | InvalidArgumentException $exception) {
+            report($exception);
+            return null;
+        }
+
+        return $photo ? $photo + ['media_id' => (int) $media->getKey()] : null;
+    }
+
+    /** Il sito pubblico può leggere il file da ERA quando condivide il database ma ha uno storage distinto. */
+    private function managementOrigin(): ?string
+    {
+        $publicHost = config('public_cars.domain');
+        $origin = rtrim((string) config('public_cars.management_url'), '/');
+        $parts = parse_url($origin);
+        if (!$publicHost || ($parts['scheme'] ?? null) !== 'https' || empty($parts['host'])
+            || strcasecmp($parts['host'], $publicHost) === 0 || isset($parts['user']) || isset($parts['pass'])
+            || isset($parts['query']) || isset($parts['fragment'])) {
+            return null;
+        }
+
+        return $origin;
+    }
+
     private function availablePhoto(iterable $images, bool $isReference): ?array
     {
         foreach ($images as $media) {
-            if (!in_array($media->mime_type, self::MIME_TYPES, true)) continue;
+            if (!in_array($media->mime_type, VehicleProduct::PHOTO_MIME_TYPES, true)) continue;
             $path = $media->getPathRelativeToRoot();
             if (Storage::disk($media->disk)->exists($path)) {
                 return ['disk' => $media->disk, 'path' => $path, 'mime_type' => $media->mime_type, 'is_reference' => $isReference];

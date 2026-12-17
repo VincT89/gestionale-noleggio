@@ -9,9 +9,11 @@ use App\Http\Requests\PublicCarSearchRequest;
 use App\Models\{PublicRentalOffer, VehiclePricelist};
 use App\Models\{PublicPickupPlace, PublicDeliveryLocation};
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use App\Services\Geocoding\{NominatimSearch, PlaceSearchUnavailable, PlaceSelection};
 
@@ -169,13 +171,37 @@ class PublicCarSearchController extends Controller
     {
         $model = $this->scope($request, $preview)->with('vehicle.media')->findOrFail($pricelist);
         abort_unless(PublicDeliveryLocation::available()->where('organization_id', $model->renter_org_id)->exists(), 404);
-        $photo = $this->photos->forVehicle($model->vehicle);
-        abort_unless($photo, 404);
-
-        return Storage::disk($photo['disk'])->response($photo['path'], null, [
-            'Content-Type' => $photo['mime_type'],
+        $headers = [
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ];
+        $photo = $this->photos->forVehicle($model->vehicle, allowRemote: !$preview);
+        if (isset($photo['management_origin'])) {
+            $image = $this->managedPhoto($photo, $pricelist);
+            if ($image !== null) {
+                return response($image, 200, ['Content-Type' => $photo['mime_type']] + $headers);
+            }
+            $photo = $this->photos->fallbackPhoto($model->vehicle);
+        }
+        abort_unless($photo, 404);
+
+        return Storage::disk($photo['disk'])->response($photo['path'], null, ['Content-Type' => $photo['mime_type']] + $headers);
+    }
+
+    private function managedPhoto(array $photo, int $pricelist): ?string
+    {
+        $path = route('amd-rent.segment-photo', ['pricelist' => $pricelist, 'media' => $photo['media_id']], false);
+
+        try {
+            $response = Http::accept($photo['mime_type'])->connectTimeout(1)->timeout(3)->withoutRedirecting()
+                ->get($photo['management_origin'].$path);
+        } catch (ConnectionException) {
+            return null;
+        }
+        if (!$response->ok() || $response->header('Content-Type') !== $photo['mime_type']) return null;
+
+        $body = $response->body();
+
+        return $body !== '' && strlen($body) <= PublicVehiclePhoto::MAX_SEGMENT_PHOTO_BYTES ? $body : null;
     }
 }

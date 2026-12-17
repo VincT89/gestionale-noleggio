@@ -30,9 +30,22 @@ use App\Http\Controllers\AuditController;
 use App\Http\Controllers\PublicCarSearchController;
 use App\Http\Controllers\PublicDeliveryLocationController;
 use App\Http\Controllers\PublicBookingController;
+use App\Http\Controllers\PublicSegmentPhotoController;
 use App\Http\Controllers\VehicleProductController;
 
 require __DIR__.'/public-cars.php';
+
+Route::get('/amd-rent/foto-segmenti/{pricelist}/{media}', PublicSegmentPhotoController::class)
+    ->whereNumber(['pricelist', 'media'])
+    ->withoutMiddleware([
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        \Illuminate\Session\Middleware\StartSession::class,
+        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+        \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        \App\Http\Middleware\EnsureOrganizationIsActive::class,
+    ])
+    ->name('amd-rent.segment-photo');
 
 
 /*

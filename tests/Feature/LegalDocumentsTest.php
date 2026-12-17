@@ -23,13 +23,17 @@ class LegalDocumentsTest extends PublicCarsTestCase
     {
         $service = app(LegalDocuments::class);
         $documents = $service->publicBookingDocuments();
-        $this->assertSame(['integrazione', 'amd-rent', 'allegato-a'], array_column($documents, 'id'));
+        $this->assertSame(['integrazione', 'era', 'allegato-a'], array_column($documents, 'id'));
+        $this->assertSame(config('legal_documents.current.era'), $documents[1]['sha256']);
+        $this->assertCount(3, $documents[1]['pages']);
         $this->get($service->bookingUrl())->assertOk()
             ->assertSee('Condizioni di noleggio')
             ->assertSee('data-legal-document-viewer', false)
+            ->assertSee('id="document-era"', false)
+            ->assertDontSee('id="document-amd-rent"', false)
             ->assertSee('draggable="false"', false)
             ->assertDontSee('<iframe', false)->assertDontSee('<object', false)
-            ->assertDontSee('.pdf')->assertDontSee('Articolo 3 – Prenotazione e pagamento')
+            ->assertDontSee('.pdf')->assertDontSee('Articolo 1 – Requisiti per il noleggio')
             ->assertDontSee('download');
         $html = $this->get(route('public-site.rental-conditions'))->assertOk()->getContent();
         $this->assertSame(count($this->pages($documents)), substr_count($html, '<figure class="amd-rental-document-page">'));
@@ -45,15 +49,15 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $service = app(LegalDocuments::class);
         $snapshot = $service->bookingSnapshot('2026-12-04T10:15:00+01:00');
         $this->assertSame('2026-12-04T09:15:00+00:00', $snapshot['accepted_at']);
-        $this->assertSame(['integrazione', 'amd-rent', 'allegato-a'], array_column($snapshot['documents'], 'id'));
+        $this->assertSame(['integrazione', 'era', 'allegato-a'], array_column($snapshot['documents'], 'id'));
         $this->assertSame($snapshot['version'], $service->currentBookingVersion());
-        config(['legal_documents.current.amd-rent' => str_repeat('a', 64)]);
+        config(['legal_documents.current.era' => self::PREVIOUS_ERA]);
         $this->assertCount(3, $service->documentsForSnapshot($snapshot));
         $this->get($service->bookingUrl($snapshot))->assertOk();
         $contract = $service->contractSnapshot($snapshot);
-        $this->assertSame(['era', 'integrazione', 'amd-rent', 'allegato-a'], array_column($contract['documents'], 'id'));
-        $this->assertSame($snapshot['documents'], array_slice($contract['documents'], 1));
+        $this->assertSame([$snapshot['documents'][1], $snapshot['documents'][0], $snapshot['documents'][2]], $contract['documents']);
         $this->assertSame($snapshot['accepted_at'], $contract['booking_accepted_at']);
+        $this->assertSame($snapshot['version'], $contract['booking_version']);
         $this->assertNull($contract['accepted_at']);
     }
 
@@ -64,7 +68,9 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $original = config('legal_documents.booking_versions.'.$version);
         $snapshot = ['schema' => 1, 'accepted_at' => '2026-12-04T09:15:00Z', 'version' => $version, 'documents' => $original];
         $this->assertSame(['amd-rent', 'allegato-a'], array_column($service->publicBookingDocuments($version), 'id'));
-        $this->assertSame(['era', 'amd-rent', 'allegato-a'], array_column($service->contractSnapshot($snapshot)['documents'], 'id'));
+        $contract = $service->contractSnapshot($snapshot);
+        $this->assertSame(['era', 'amd-rent', 'allegato-a'], array_column($contract['documents'], 'id'));
+        $this->get($service->contractBookingUrl($contract))->assertOk()->assertSee('id="document-amd-rent"', false)->assertDontSee('id="document-era"', false);
     }
 
     public function test_previous_booking_and_contract_keep_the_documents_frozen_before_the_update(): void
@@ -72,9 +78,12 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $service = app(LegalDocuments::class);
         $current = config('legal_documents.current');
         $previousReferences = config('legal_documents.booking_versions.'.self::PREVIOUS_BOOKING_VERSION);
-        config(['legal_documents.current' => ['era' => self::PREVIOUS_ERA] + array_column($previousReferences, 'sha256', 'id')]);
-        $bookingSnapshot = $service->bookingSnapshot('2026-12-12T10:15:00+01:00');
+        config(['legal_documents.current.era' => self::PREVIOUS_ERA]);
+        $bookingSnapshot = ['schema' => 1, 'accepted_at' => '2026-12-12T09:15:00Z', 'version' => self::PREVIOUS_BOOKING_VERSION,
+            'documents' => $previousReferences];
         $contractSnapshot = $service->contractSnapshot($bookingSnapshot);
+        /** Riproduce un contratto congelato prima dell’introduzione del PDF compatto. */
+        unset($contractSnapshot['pdf_layout']);
         config(['legal_documents.current' => $current]);
 
         $this->assertSame(self::PREVIOUS_BOOKING_VERSION, $bookingSnapshot['version']);
@@ -110,8 +119,8 @@ class LegalDocumentsTest extends PublicCarsTestCase
 
     public function test_asset_integrity_is_checked_before_conditions_can_be_accepted(): void
     {
-        $sha = config('legal_documents.current.amd-rent');
-        config(['legal_documents.documents.amd-rent.'.$sha.'.pages.0.sha256' => str_repeat('0', 64)]);
+        $sha = config('legal_documents.current.era');
+        config(['legal_documents.documents.era.'.$sha.'.pages.0.sha256' => str_repeat('0', 64)]);
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('integrità');
         app(LegalDocuments::class)->bookingSnapshot();
@@ -131,20 +140,28 @@ class LegalDocumentsTest extends PublicCarsTestCase
         $this->assertStringContainsString('categorie particolari di dati personali', config('rental.clauses.sections.12.body'));
     }
 
-    public function test_new_contracts_use_the_exact_current_document_pages_and_keep_signature_fields(): void
+    public function test_new_online_contracts_embed_only_era_pages_and_link_to_the_accepted_booking_documents(): void
     {
         $service = app(LegalDocuments::class);
-        $snapshot = $service->contractSnapshot($service->bookingSnapshot());
+        $accepted = $service->bookingSnapshot('2026-12-04T10:15:00+01:00');
+        $snapshot = $service->contractSnapshot($accepted);
         $documents = $service->documentsForSnapshot($snapshot, 'contract');
-        $this->assertSame(['era', 'integrazione', 'amd-rent', 'allegato-a'], array_column($documents, 'id'));
+        $this->assertSame('era-only', $snapshot['pdf_layout']);
+        $this->assertSame(['era', 'integrazione', 'allegato-a'], array_column($documents, 'id'));
         $this->assertSame(config('legal_documents.current.era'), $documents[0]['sha256']);
+        $this->assertSame($accepted['version'], $snapshot['booking_version']);
+        $this->assertSame($accepted['accepted_at'], $snapshot['booking_accepted_at']);
+        config(['legal_documents.current.era' => self::PREVIOUS_ERA]);
         $html = view('contracts.rental', $this->contractData() + ['legal_documents_snapshot' => $snapshot])->render();
-        $this->assertRenderedDocumentPages($html, $documents);
+        $this->assertRenderedDocumentPages($html, [$documents[0]]);
+        $this->assertStringContainsString('href="'.e($service->bookingUrl($accepted)).'"', $html);
+        $this->assertStringContainsString('04/12/2026 10:15:00', $html);
+        $this->assertStringNotContainsString('alt="Condizioni generali AMD Rent', $html);
         $this->assertStringNotContainsString('25 anni', $html);
         $this->assertStringNotContainsString('€ 600,00', $html);
         $this->assertStringContainsString('Firma cliente', $html);
         $this->assertStringContainsString('Firma noleggiante', $html);
-        $this->renderPdfPreview($html, 'fullcontract-online.pdf', count($this->pages($documents)) + 2);
+        $this->renderPdfPreview($html, 'fullcontract-online.pdf', 5);
     }
 
     public function test_new_offline_contracts_include_the_current_era_and_tariff_annex_pages(): void

@@ -9,10 +9,14 @@ use RuntimeException;
 
 class LegalDocuments
 {
-    private const BOOKING_IDS = ['integrazione', 'amd-rent', 'allegato-a'];
-    private const PREVIOUS_BOOKING_IDS = ['amd-rent', 'allegato-a'];
-    private const CONTRACT_IDS = ['era', ...self::BOOKING_IDS];
+    private const BOOKING_IDS = ['integrazione', 'era', 'allegato-a'];
+    private const PREVIOUS_BOOKING_IDS = [
+        ['integrazione', 'amd-rent', 'allegato-a'],
+        ['amd-rent', 'allegato-a'],
+    ];
+    private const CONTRACT_IDS = ['era', 'integrazione', 'allegato-a'];
     private const OFFLINE_CONTRACT_IDS = ['era', 'allegato-a'];
+    private const ONLINE_CONTRACT_PDF_LAYOUT = 'era-only';
 
     public function bookingSnapshot(DateTimeInterface|string|null $acceptedAt = null): array
     {
@@ -21,20 +25,24 @@ class LegalDocuments
 
     public function contractSnapshot(?array $bookingSnapshot = null): array
     {
-        $references = $this->currentReferences(['era']);
         if ($bookingSnapshot !== null) {
             /** A contract keeps the exact online conditions that were accepted, even after a later release. */
             $this->documentsForSnapshot($bookingSnapshot, 'booking');
-            $references = array_merge($references, $bookingSnapshot['documents']);
+            $bookingReferences = array_column($bookingSnapshot['documents'], null, 'id');
+            $era = $bookingReferences['era'] ?? $this->currentReferences(['era'])[0];
+            unset($bookingReferences['era']);
+            $references = [$era, ...array_values($bookingReferences)];
         } else {
             /** Offline ERA rentals use their own conditions and tariff annex, without the online AMD Rent rules. */
-            $references = array_merge($references, $this->currentReferences(['allegato-a']));
+            $references = $this->currentReferences(self::OFFLINE_CONTRACT_IDS);
         }
 
         $snapshot = $this->snapshot($references, null);
         if ($bookingSnapshot !== null) {
             $snapshot['booking_accepted_at'] = $bookingSnapshot['accepted_at'];
             $snapshot['booking_version'] = $bookingSnapshot['version'];
+            /** Save the format so reprints of older contracts keep their original appendices. */
+            $snapshot['pdf_layout'] = self::ONLINE_CONTRACT_PDF_LAYOUT;
         }
 
         return $snapshot;
@@ -57,12 +65,7 @@ class LegalDocuments
     public function publicBookingDocuments(?string $version = null): array
     {
         $version ??= $this->currentBookingVersion();
-        $references = config('legal_documents.booking_versions.'.$version);
-        if (!is_array($references)) {
-            throw new InvalidArgumentException('Versione delle condizioni non disponibile.');
-        }
-
-        return $this->documentsForSnapshot(['schema' => 1, 'version' => $version, 'documents' => $references]);
+        return $this->documentsForSnapshot($this->publicBookingSnapshot($version));
     }
 
     public function currentDocument(string $id): array
@@ -81,8 +84,9 @@ class LegalDocuments
             return [];
         }
         $allowedSequences = match ($context) {
-            'booking' => [self::BOOKING_IDS, self::PREVIOUS_BOOKING_IDS],
-            'contract' => [self::CONTRACT_IDS, ['era', ...self::PREVIOUS_BOOKING_IDS], self::OFFLINE_CONTRACT_IDS],
+            'booking' => [self::BOOKING_IDS, ...self::PREVIOUS_BOOKING_IDS],
+            'contract' => [self::CONTRACT_IDS, self::OFFLINE_CONTRACT_IDS,
+                ...array_map(fn (array $ids) => ['era', ...$ids], self::PREVIOUS_BOOKING_IDS)],
             default => throw new InvalidArgumentException('Contesto documentale non valido.'),
         };
         if (($snapshot['schema'] ?? null) !== 1 || !is_array($snapshot['documents'] ?? null)
@@ -99,6 +103,9 @@ class LegalDocuments
     public function pdfDocumentsForSnapshot(?array $snapshot, string $context): array
     {
         $documents = $this->documentsForSnapshot($snapshot, $context);
+        if ($context === 'contract' && ($snapshot['pdf_layout'] ?? null) === self::ONLINE_CONTRACT_PDF_LAYOUT) {
+            $documents = array_slice($documents, 0, 1);
+        }
         foreach ($documents as &$document) {
             foreach ($document['pages'] as &$page) {
                 $page['data_uri'] = 'data:image/png;base64,'.base64_encode(file_get_contents($page['absolute_path']));
@@ -108,6 +115,32 @@ class LegalDocuments
         unset($document);
 
         return $documents;
+    }
+
+    public function contractBookingUrl(array $snapshot): ?string
+    {
+        if (($snapshot['pdf_layout'] ?? null) !== self::ONLINE_CONTRACT_PDF_LAYOUT) {
+            return null;
+        }
+
+        $booking = $this->publicBookingSnapshot($snapshot['booking_version']);
+        $contractHashes = array_column($snapshot['documents'], 'sha256', 'id');
+        $bookingHashes = array_column($booking['documents'], 'sha256', 'id');
+        if (array_diff_assoc($bookingHashes, $contractHashes) !== []) {
+            throw new RuntimeException('Le condizioni della prenotazione non corrispondono al contratto.');
+        }
+
+        return $this->bookingUrl($booking);
+    }
+
+    private function publicBookingSnapshot(string $version): array
+    {
+        $references = config('legal_documents.booking_versions.'.$version);
+        if (!is_array($references)) {
+            throw new InvalidArgumentException('Versione delle condizioni non disponibile.');
+        }
+
+        return ['schema' => 1, 'version' => $version, 'documents' => $references];
     }
 
     private function currentReferences(array $ids): array

@@ -58,7 +58,9 @@
         @if(!$deliveryPricing && !empty($car['delivery_destination']))<p>Consegna e ritiro inclusi.</p>@endif
     </details>
 </div>
-<div class="amd-price-deposit"><span><b>Cauzione in sede</b><small>Esclusa dal totale</small></span><strong>{{ $money($car['deposit_cents']) }}</strong></div>
+@if(isset($booking))
+    <div class="amd-price-deposit"><span><b>Cauzione in sede</b><small>Esclusa dal totale</small></span><strong>{{ $money($car['deposit_cents']) }}</strong></div>
+@endif
 <div class="amd-trip-terms">
     @if(isset($car['driver_age']))<span>Età al ritiro · {{ $car['driver_age']['label'] }}</span>@endif
     <span data-mileage-description>{{ \App\Services\AmdRent\MileageTerms::description($car) }}</span>

@@ -22,7 +22,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->assertDatabaseCount('amd_rent_options', 0);
     }
 
-    public function test_admin_can_prepare_and_publish_terms_for_the_correct_renter_and_group(): void
+    public function test_admin_can_prepare_and_publish_plus_for_the_correct_renter_and_group(): void
     {
         $product = VehicleProduct::create(['name' => 'Panda dimostrativa', 'public_rental_category' => 'standard']);
         $this->offer(1, 2, vehicle: ['vehicle_product_id' => $product->id]);
@@ -30,28 +30,39 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $store = route('amd-rent.options.store', [2, 'plus']);
         $this->actingAs($this->publisher());
         $this->get(route('amd-rent.options.create', [2, 'plus']))->assertOk()
-            ->assertSee('Panda dimostrativa')->assertDontSee('TESTPLATE2');
+            ->assertSee('Panda dimostrativa')->assertDontSee('TESTPLATE2')
+            ->assertSee('value="multiplier" selected', false)->assertSee('value="1.88"', false)
+            ->assertDontSee('name="description"', false)->assertDontSee('name="exclusions"', false);
         $this->post($store, ['scope' => 'vehicle:2'])->assertSessionHasErrors('scope');
-        $this->post($store, ['scope' => 'product:'.$product->id])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post($store, ['scope' => 'product:'.$product->id, 'description' => 'Testo da un vecchio modulo',
+            'exclusions' => 'Esclusioni da un vecchio modulo'])->assertRedirect()->assertSessionHasNoErrors();
         $draft = AmdRentOption::sole();
         $this->assertFalse($draft->published);
         $this->assertNull($draft->price_cents);
+        $this->assertNull($draft->description);
+        $this->assertNull($draft->exclusions);
+        $legacyTerms = ['description' => 'Condizioni dimostrative storiche', 'exclusions' => 'Esclusioni dimostrative storiche'];
+        $draft->update($legacyTerms);
         $edit = route('amd-rent.options.edit', $draft);
         $update = route('amd-rent.options.update', $draft);
-        $this->get($edit)->assertOk()->assertSee('Bozza');
+        $this->get($edit)->assertOk()->assertSee('Bozza')
+            ->assertSee('value="multiplier" selected', false)->assertSee('value="1.88"', false)
+            ->assertDontSee($legacyTerms['description'])->assertDontSee($legacyTerms['exclusions']);
 
         $fields = ['scope' => 'product:'.$product->id, 'revision' => 1, 'published' => 1];
-        $this->put($update, $fields)->assertSessionHasErrors(['description', 'exclusions', 'protection_type', 'price']);
+        $this->put($update, $fields)->assertSessionHasErrors(['protection_type', 'price', 'price_unit']);
         $this->put($update, $fields + ['protection_type' => 'policy'])
             ->assertSessionHasErrors('protection_type');
-        $terms = $fields + ['description' => 'Condizioni dimostrative', 'exclusions' => 'Esclusioni dimostrative',
-            'protection_type' => 'reduction', 'price' => '10.50', 'price_unit' => 'day',
-            'depositable' => 1];
-        $this->put($update, $terms)->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertTrue($draft->fresh()->published);
-        $this->assertSame(1050, $draft->fresh()->price_cents);
-        $this->assertArrayNotHasKey('rca', $draft->fresh()->coverage ?? []);
-        $this->put($update, $terms)->assertConflict();
+        $configuration = $fields + ['protection_type' => 'reduction', 'price' => '10.50', 'price_unit' => 'day', 'depositable' => 1];
+        $this->put($update, $configuration)->assertRedirect()->assertSessionHasNoErrors();
+        $draft->refresh();
+        $this->assertTrue($draft->published);
+        $this->assertSame(1050, $draft->price_cents);
+        $this->assertSame($legacyTerms, $draft->only(['description', 'exclusions']));
+        $this->assertArrayNotHasKey('rca', $draft->coverage ?? []);
+        $this->get($edit)->assertOk()->assertSee('value="day" selected', false)->assertSee('value="10.5"', false)
+            ->assertDontSee('value="multiplier" selected', false);
+        $this->put($update, $configuration)->assertConflict();
         $this->post($store, ['scope' => 'product:'.$product->id])->assertSessionHasErrors('scope');
     }
 
@@ -76,12 +87,13 @@ class AmdRentOptionsTest extends PublicBookingTestCase
     {
         $this->offer();
         $oldLink = 'https://example.test/condizioni-specifiche';
-        $option = $this->option('service', ['name' => 'Seggiolino', 'terms_url' => $oldLink]);
-        $this->option('standard', ['terms_url' => $oldLink]);
+        $option = $this->option('service', ['name' => 'Seggiolino', 'terms_url' => $oldLink, 'exclusions' => 'Limiti del servizio di prova']);
+        $this->option('standard', ['terms_url' => $oldLink, 'description' => 'Descrizione della protezione standard di prova']);
 
         $this->actingAs($this->publisher());
         $this->get(route('amd-rent.options.edit', $option))->assertOk()->assertDontSee('name="terms_url"', false);
-        $checkout = $this->checkout()->assertOk()->assertSee('Seggiolino')->assertDontSee($oldLink);
+        $checkout = $this->checkout()->assertOk()->assertSee('Seggiolino')->assertDontSee($oldLink)
+            ->assertSee('Limiti del servizio di prova')->assertSee('Descrizione della protezione standard di prova');
         $catalog = $checkout->viewData('bookingOptions');
         $this->assertNull($catalog['standard_protection']['terms_url']);
         $this->assertNull($catalog['extras'][0]['terms_url']);
@@ -146,8 +158,7 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $standardStore = route('amd-rent.options.store', [1, 'standard']);
         $this->post($standardStore, $standard)->assertRedirect()->assertSessionHasNoErrors();
 
-        $plus = ['scope' => 'all', 'published' => 1, 'description' => 'Protezione dimostrativa',
-            'exclusions' => 'Condizioni di collaudo', 'price_unit' => 'multiplier', 'protection_type' => 'reduction'];
+        $plus = ['scope' => 'all', 'published' => 1, 'price_unit' => 'multiplier', 'protection_type' => 'reduction'];
         $plusStore = route('amd-rent.options.store', [1, 'plus']);
         $this->post($plusStore, $plus)->assertSessionHasErrors('price_multiplier');
         $this->post($plusStore, $plus + ['price_multiplier' => '0.88'])->assertSessionHasErrors('price_multiplier');
@@ -155,9 +166,11 @@ class AmdRentOptionsTest extends PublicBookingTestCase
 
         $this->get(route('amd-rent.options.index', ['organization_id' => 1]))->assertOk()->assertSee('Tariffa auto ×1,88');
         $option = AmdRentOption::where('kind', 'plus')->sole();
+        $option->update(['description' => 'Protezione dimostrativa storica', 'exclusions' => 'Condizioni di collaudo storiche']);
         $page = $this->checkout(filters: ['return_at' => '2026-09-11T10:00'])
             ->assertSee('+88,00 € per il noleggio')->assertSee('188,00 €')
-            ->assertSee('3.500,00 €')->assertSee('1.500,00 €')->assertSee('333,33 €');
+            ->assertSee('3.500,00 €')->assertSee('1.500,00 €')->assertSee('333,33 €')
+            ->assertDontSee('Protezione dimostrativa storica')->assertDontSee('Condizioni di collaudo storiche');
         $this->post(route('public-cars.booking.store', 1), $this->form($page) + [
             'extras' => [$option->id], 'displayed_total_cents' => 18800,
         ])->assertStatus(303);
@@ -173,6 +186,8 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->assertSame('333.33', $booking->rental->coverage->franchise_kasko);
         $this->assertSame('33.33', $booking->rental->coverage->franchise_cristalli);
         $this->assertSame(8800, $booking->quote_snapshot['selected_extras'][0]['total_cents']);
+        $this->assertNull($booking->quote_snapshot['selected_extras'][0]['description']);
+        $this->assertNull($booking->quote_snapshot['selected_extras'][0]['exclusions']);
     }
 
     public function test_plus_uses_each_vehicles_standard_deductibles_and_skips_unavailable_reductions(): void
@@ -307,6 +322,12 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         ])->assertStatus(303);
         $case = AmdRentEnquiry::sole();
         $this->assertSame(61200, $case->booking_context['car']['total_cents']);
+        /** Riproduce un preventivo già aperto quando i testi AMD Plus facevano parte del riepilogo. */
+        $context = $case->booking_context;
+        $plusIndex = array_search($plus->id, array_column($context['car']['selected_extras'], 'id'), true);
+        $context['car']['selected_extras'][$plusIndex]['description'] = 'Condizioni AMD Plus già mostrate';
+        $context['car']['selected_extras'][$plusIndex]['exclusions'] = 'Esclusioni AMD Plus già mostrate';
+        $case->update(['booking_context' => $context]);
         $extra->update(['price_cents' => 2500, 'published' => false]);
         $plus->update(['price_multiplier_bps' => 20000]);
         Vehicle::findOrFail(1)->update(['insurance_rca_cents' => 90000]);
@@ -318,7 +339,8 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->get($case->publicUrl())->assertOk()->assertSee('684,20 €');
         DB::table('vehicle_pricelists')->where('id', 1)->update(['base_daily_cents' => 11000]);
         $review = $this->post(URL::signedRoute('public-enquiries.accept', ['reference' => $case->reference]), ['accept_quote' => 1])
-            ->assertOk()->assertSee('Seggiolino dimostrativo')->assertDontSee('name="extras[]"', false);
+            ->assertOk()->assertSee('Seggiolino dimostrativo')->assertDontSee('name="extras[]"', false)
+            ->assertSee('Condizioni AMD Plus già mostrate')->assertSee('Esclusioni AMD Plus già mostrate');
         $this->assertSame(67840, $review->viewData('car')['total_cents']);
         $form = $this->form($review);
         $this->post(route('public-cars.booking.store', 1), $form + ['extras' => [$extra->id]])->assertSessionHasErrors('extras');
@@ -329,6 +351,8 @@ class AmdRentOptionsTest extends PublicBookingTestCase
         $this->assertSame(1800, $accepted[$extra->id]['total_cents']);
         $this->assertSame(29040, $accepted[$plus->id]['total_cents']);
         $this->assertSame(18800, $accepted[$plus->id]['price_multiplier_bps']);
+        $this->assertSame('Condizioni AMD Plus già mostrate', $accepted[$plus->id]['description']);
+        $this->assertSame('Esclusioni AMD Plus già mostrate', $accepted[$plus->id]['exclusions']);
         $this->assertSame(50000, $booking->quote_snapshot['standard_protection']['coverage']['rca']['franchise_cents']);
         $this->assertSame(16667, $accepted[$plus->id]['coverage']['rca']['franchise_cents']);
     }

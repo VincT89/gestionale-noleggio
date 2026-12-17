@@ -21,6 +21,7 @@ from pypdf import __version__ as PYPDF_VERSION
 ROOT = Path(__file__).resolve().parents[1]
 RENDERER_VERSION = "26.11.0"
 DPI = 180
+BOOKING_IDS = ("integrazione", "era", "allegato-a")
 SOURCES = [
     ("integrazione", "Condizioni delle prenotazioni online", "Integrazione_AMD_Rent_prenotazioni_online.pdf", "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139", 1),
     ("amd-rent", "Condizioni generali AMD Rent", "AMD RENT Condiz. generali - 2026-12-17.pdf", "fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1", 10),
@@ -123,7 +124,8 @@ def main():
                     raise RuntimeError("ERA wording differs from the approved source")
             else:
                 clauses_path.write_bytes(clauses)
-    references = [{"id": identifier, "sha256": digest} for identifier, _, _, digest, _ in SOURCES if identifier in ["integrazione", "amd-rent", "allegato-a"]]
+    source_hashes = {identifier: digest for identifier, _, _, digest, _ in SOURCES}
+    references = [{"id": identifier, "sha256": source_hashes[identifier]} for identifier in BOOKING_IDS]
     version_id = sha256(json.dumps(references, separators=(",", ":")).encode("utf-8"))
     if args.verify_only:
         if manifest.get("booking_versions", {}).get(version_id) != references:

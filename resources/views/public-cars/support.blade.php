@@ -25,7 +25,7 @@
     <h2 id="contatti-amd-rent">Contatti AMD Rent</h2>
     @include('public-cars.partials.support-contacts', ['primaryButton' => true])
     <h2>Prima di prenotare</h2>
-    <p>Consulta le condizioni dell’auto scelta e <a href="{{ route('public-site.how-it-works') }}">come funziona la prenotazione</a>. Il totale del noleggio e la cauzione sono mostrati separatamente nel riepilogo.</p>
+    <p>Consulta le condizioni dell’auto scelta e <a href="{{ route('public-site.how-it-works') }}">come funziona la prenotazione</a>. L’eventuale cauzione si versa al noleggiatore al momento del ritiro.</p>
     <p><a class="amd-button amd-button-secondary" href="{{ route('public-cars.index') }}">Torna alla ricerca</a></p>
 </article>
 </div>

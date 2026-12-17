@@ -205,8 +205,14 @@ class PublicCheckoutSettingsTest extends PublicBookingTestCase
             'coverage' => ['kasko' => null]]);
         $plus = AmdRentOption::create(['organization_id' => 1, 'kind' => 'plus', 'name' => 'AMD Plus', 'published' => true,
             'protection_type' => 'reduction', 'price_unit' => 'multiplier', 'price_multiplier_bps' => 18800, 'depositable' => true]);
+        $depositNotice = 'Per questo veicolo potrebbe essere richiesta una cauzione, da versare al noleggiatore al momento del ritiro.';
         $page = $this->checkout(['return_at' => '2026-09-11T10:00', 'driver_age_band' => 'age_18_21'])
-            ->assertSee('1.000,00 €')->assertSee('333,33 €')->assertSee('+88,00 € per il noleggio');
+            ->assertSee('1.000,00 €')->assertSee('333,33 €')->assertSee('+88,00 € per il noleggio')
+            ->assertSee($depositNotice)->assertDontSee('Cauzione in sede');
+        $summary = \Illuminate\Support\Str::betweenFirst($page->getContent(), 'aria-labelledby="booking-summary-title">', '</aside>');
+        $this->assertStringContainsString($depositNotice, $summary);
+        $this->assertStringNotContainsString('500,00 €', $summary);
+        $this->assertSame(1, substr_count($page->getContent(), $depositNotice));
         $car = BookingOptions::withAgreedOptions($page->viewData('car'), $page->viewData('bookingOptions') + ['selected_extras' => $page->viewData('bookingOptions')['extras']]);
         $this->assertSame(19800, $car['total_cents']);
         $this->assertSame(1980, DeliveryQuotes::onlineDue($car));

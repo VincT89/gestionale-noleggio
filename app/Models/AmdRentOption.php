@@ -9,6 +9,8 @@ class AmdRentOption extends Model
 {
     public const MULTIPLIER_SCALE = 10000;
 
+    public const DEFAULT_PLUS_MULTIPLIER_BPS = 18800;
+
     public const MAX_MULTIPLIER = 100;
 
     public const KINDS = [

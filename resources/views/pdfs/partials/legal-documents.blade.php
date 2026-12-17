@@ -1,15 +1,23 @@
 @php
-    $resolvedLegalDocuments = app(\App\Services\LegalDocuments::class)->pdfDocumentsForSnapshot($legalDocumentsSnapshot ?? null, $legalDocumentsContext ?? 'booking');
+    $legalDocuments = app(\App\Services\LegalDocuments::class);
+    $resolvedLegalDocuments = $legalDocuments->pdfDocumentsForSnapshot($legalDocumentsSnapshot ?? null, $legalDocumentsContext ?? 'booking');
+    $contractBookingUrl = ($legalDocumentsContext ?? null) === 'contract'
+        ? $legalDocuments->contractBookingUrl($legalDocumentsSnapshot ?? []) : null;
 @endphp
 @if($resolvedLegalDocuments !== [])
     <p style="font-size:8px; line-height:1.4; margin-top:12px; word-wrap:break-word;">
-        Versione delle condizioni allegate: {{ $legalDocumentsSnapshot['version'] }}.
+        {{ $contractBookingUrl ? 'Versione delle condizioni del contratto' : 'Versione delle condizioni allegate' }} {{ $legalDocumentsSnapshot['version'] }}.
         @if(!empty($legalDocumentsSnapshot['accepted_at']))
             Accettata il {{ \Carbon\CarbonImmutable::parse($legalDocumentsSnapshot['accepted_at'])->setTimezone('Europe/Rome')->format('d/m/Y H:i:s') }} (ora italiana).
         @elseif(!empty($legalDocumentsSnapshot['booking_accepted_at']))
             Condizioni della prenotazione accettate il {{ \Carbon\CarbonImmutable::parse($legalDocumentsSnapshot['booking_accepted_at'])->setTimezone('Europe/Rome')->format('d/m/Y H:i:s') }} (ora italiana).
         @endif
     </p>
+    @if($contractBookingUrl)
+        <p style="font-size:9px; line-height:1.4; margin-top:4px;">
+            <a href="{{ $contractBookingUrl }}">Condizioni accettate alla prenotazione e Allegato A</a>
+        </p>
+    @endif
 @endif
 @foreach($resolvedLegalDocuments as $legalDocument)
     @foreach($legalDocument['pages'] as $legalPage)

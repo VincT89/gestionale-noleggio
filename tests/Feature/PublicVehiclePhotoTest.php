@@ -7,6 +7,7 @@ use App\Domain\Rentals\PublicVehicleSearch;
 use App\Models\Vehicle;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\PublicCarsTestCase;
 
@@ -83,6 +84,89 @@ class PublicVehiclePhotoTest extends PublicCarsTestCase
             ->assertRedirect($edit)->assertSessionHasErrorsIn('segmentPhoto', ['segment_photo'])->assertSessionMissing('status');
         $this->assertSame($previousPhoto->id, $segment->fresh()->getFirstMedia('segment_photo')->id);
         Storage::disk($previousPhoto->disk)->assertExists($previousPhoto->getPathRelativeToRoot());
+    }
+
+    public function test_public_site_uses_the_current_segment_photo_even_when_era_has_separate_storage(): void
+    {
+        $managementOrigin = 'https://era.example.test';
+        $publicOrigin = 'https://rent.example.test';
+        config([
+            'filesystems.default' => 'public',
+            'public_cars.domain' => 'rent.example.test',
+            'public_cars.management_url' => $managementOrigin,
+        ]);
+        $offer = $this->offer(vehicle: ['make' => 'Toyota', 'model' => 'Yaris']);
+        $segment = $offer->vehicle->product;
+        $pricelist = $offer->pricelist_id;
+        $upload = $managementOrigin.route('fleet-products.photo', $segment, false);
+        $publicPhoto = $publicOrigin.route('public-cars.photo', $pricelist, false);
+        $eraDisk = Storage::disk('public');
+        $publicDisk = Storage::fake('amd-rent-segment-photo-test');
+        $bytes = $this->png();
+        Http::preventStrayRequests();
+
+        $this->actingAs($this->publisher())->post($upload, ['segment_photo' => UploadedFile::fake()->createWithContent('prima.png', $bytes)])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $firstPhoto = $segment->fresh()->getFirstMedia('segment_photo');
+        $firstUrl = $managementOrigin.route('amd-rent.segment-photo', ['pricelist' => $pricelist, 'media' => $firstPhoto->id], false);
+        $this->get($publicPhoto)->assertOk()->assertHeader('Content-Type', 'image/png');
+        Http::assertNothingSent();
+
+        /** The public request shares the media row, while its local disk has no copy of that file. */
+        Storage::set('public', $publicDisk);
+        Http::fake([$firstUrl => Http::response($bytes, 200, ['Content-Type' => 'image/png'])]);
+        $this->get($publicOrigin.route('public-cars.index', $this->period(), false))
+            ->assertOk()->assertViewHas('results', fn ($results) => $results->first()['has_photo'] && $results->first()['photo_is_reference']);
+        $image = $this->get($publicPhoto)->assertOk()->assertHeader('Content-Type', 'image/png')->assertContent($bytes);
+        $this->assertTrue($image->baseResponse->headers->hasCacheControlDirective('no-store'));
+        Http::assertSent(fn ($request) => $request->url() === $firstUrl);
+
+        Storage::set('public', $eraDisk);
+        $newFile = UploadedFile::fake()->image('nuova.png', 2, 2);
+        $newBytes = $newFile->getContent();
+        $this->post($upload, ['segment_photo' => $newFile])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $replacement = $segment->fresh()->getFirstMedia('segment_photo');
+        $newUrl = $managementOrigin.route('amd-rent.segment-photo', ['pricelist' => $pricelist, 'media' => $replacement->id], false);
+        $this->assertNotSame($firstPhoto->id, $replacement->id);
+        $this->get($firstUrl)->assertNotFound();
+
+        Storage::set('public', $publicDisk);
+        Storage::disk('car_models')->put('toyota-yaris.png', $bytes);
+        Http::fake([$newUrl => Http::sequence()
+            ->push($newBytes, 200, ['Content-Type' => 'image/png'])->push('', 404)]);
+        $this->get($publicPhoto)->assertOk()->assertContent($newBytes);
+        Http::assertSent(fn ($request) => $request->url() === $newUrl);
+        $fallback = $this->get($publicPhoto)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertSame($bytes, $fallback->streamedContent());
+    }
+
+    public function test_management_serves_only_current_segment_media_for_public_pricelists(): void
+    {
+        $managementOrigin = 'https://era.example.test';
+        config(['public_cars.management_url' => $managementOrigin]);
+        $offer = $this->offer();
+        $vehicle = $offer->vehicle;
+        $pricelist = $offer->pricelist_id;
+        $bytes = $this->png();
+        $photo = $vehicle->product->addMedia(UploadedFile::fake()->createWithContent('segmento.png', $bytes))
+            ->toMediaCollection('segment_photo', 'public');
+        $vehiclePhoto = $vehicle->addMedia(UploadedFile::fake()->image('auto.png', 2, 2))
+            ->toMediaCollection('vehicle_photos', 'public');
+        $sourceUrl = $managementOrigin.route('amd-rent.segment-photo', ['pricelist' => $pricelist, 'media' => $photo->id], false);
+        $otherUrl = $managementOrigin.route('amd-rent.segment-photo', ['pricelist' => $pricelist, 'media' => $vehiclePhoto->id], false);
+
+        $source = $this->get($sourceUrl)->assertOk()
+            ->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertTrue($source->baseResponse->headers->hasCacheControlDirective('no-store'));
+        $this->assertSame($bytes, $source->streamedContent());
+        $this->get($otherUrl)->assertNotFound();
+
+        DB::table('public_delivery_locations')->update(['is_active' => false]);
+        $this->get($sourceUrl)->assertNotFound();
+        DB::table('public_delivery_locations')->update(['is_active' => true]);
+        $offer->pricelist->update(['status' => 'archived', 'active_flag' => null]);
+        $this->get($sourceUrl)->assertNotFound();
     }
 
     public function test_model_image_is_served_and_clearly_labelled_in_results_and_detail(): void

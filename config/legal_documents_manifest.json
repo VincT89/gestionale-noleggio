@@ -405,6 +405,20 @@
         "id": "allegato-a",
         "sha256": "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0"
       }
+    ],
+    "c18894fe79abaaaea5207f54e991f62b8cf8b23511db81c4b414f494db259d2e": [
+      {
+        "id": "integrazione",
+        "sha256": "e76a60a749f5780e7fdb1848ff8a83e1a92959d40bde082e31deb23a01f95139"
+      },
+      {
+        "id": "era",
+        "sha256": "76e688efade530f20ff87c8510920687759f143bc3baae0eba381cc7dc37de8f"
+      },
+      {
+        "id": "allegato-a",
+        "sha256": "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0"
+      }
     ]
   }
 }

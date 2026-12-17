@@ -119,22 +119,21 @@
                 </section>
             @endunless
 
-            <section class="amr-panel app-surface amr-option-section" aria-labelledby="option-terms-heading">
-                <h2 id="option-terms-heading">Condizioni visibili al cliente</h2>
-                @if($isPlus)
-                    <p class="app-muted">Per pubblicare AMD Plus, compila sia «Cosa comprende» sia «Esclusioni e limiti».</p>
-                @endif
-                <div class="amr-grid">
-                    <div>
-                        <label for="option-description">{{ $isService ? 'Descrizione del servizio' : 'Cosa comprende' }}</label>
-                        <textarea class="app-field" id="option-description" name="description" rows="3" maxlength="2400">{{ $value('description', $option->description) }}</textarea>
+            @unless($isPlus)
+                <section class="amr-panel app-surface amr-option-section" aria-labelledby="option-terms-heading">
+                    <h2 id="option-terms-heading">Condizioni visibili al cliente</h2>
+                    <div class="amr-grid">
+                        <div>
+                            <label for="option-description">{{ $isService ? 'Descrizione del servizio' : 'Cosa comprende' }}</label>
+                            <textarea class="app-field" id="option-description" name="description" rows="3" maxlength="2400">{{ $value('description', $option->description) }}</textarea>
+                        </div>
+                        <div>
+                            <label for="option-exclusions">{{ $isService ? 'Condizioni del servizio' : 'Esclusioni e limiti' }}</label>
+                            <textarea class="app-field" id="option-exclusions" name="exclusions" rows="3" maxlength="2400">{{ $value('exclusions', $option->exclusions) }}</textarea>
+                        </div>
                     </div>
-                    <div>
-                        <label for="option-exclusions">{{ $isService ? 'Condizioni del servizio' : 'Esclusioni e limiti' }}</label>
-                        <textarea class="app-field" id="option-exclusions" name="exclusions" rows="3" maxlength="2400">{{ $value('exclusions', $option->exclusions) }}</textarea>
-                    </div>
-                </div>
-            </section>
+                </section>
+            @endunless
 
             <section class="amr-panel app-surface amr-option-section" aria-labelledby="option-publish-heading">
                 <h2 id="option-publish-heading">Pubblicazione</h2>

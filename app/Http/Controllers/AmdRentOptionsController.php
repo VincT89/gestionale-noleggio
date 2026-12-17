@@ -65,6 +65,11 @@ class AmdRentOptionsController extends Controller
 
     private function form(Organization $organization, AmdRentOption $option)
     {
+        if ($option->kind === 'plus' && !$option->published && $option->price_unit === null
+            && $option->price_cents === null && $option->price_multiplier_bps === null) {
+            $option->fill(['price_unit' => 'multiplier', 'price_multiplier_bps' => AmdRentOption::DEFAULT_PLUS_MULTIPLIER_BPS]);
+        }
+
         $vehicles = $this->eligibleVehicles($organization->id);
         $targets = $this->targets($vehicles);
         $targets += [$option->scopeKey() => 'Destinazione non più disponibile'];
@@ -126,13 +131,17 @@ class AmdRentOptionsController extends Controller
             'scope' => ['required', 'string', 'max:30'],
             'published' => ['nullable', 'boolean'],
             'revision' => [Rule::requiredIf($id !== null), 'integer', 'min:1'],
-            'description' => [Rule::requiredIf($isPlus && $published), 'nullable', 'string', 'max:2400'],
-            'exclusions' => [Rule::requiredIf($isPlus && $published), 'nullable', 'string', 'max:2400'],
             'coverage' => ['nullable', 'array:'.implode(',', array_keys(AmdRentOption::COVERAGES))],
             /** A form already open at deploy may still submit the old franchise fields. */
             'coverage.*' => ['array:included,franchise,multiplier'],
             'coverage.*.included' => ['nullable', 'boolean'],
         ];
+        if (!$isPlus) {
+            $rules += [
+                'description' => ['nullable', 'string', 'max:2400'],
+                'exclusions' => ['nullable', 'string', 'max:2400'],
+            ];
+        }
         if (!$isStandard) {
             $rules += [
                 'price' => [Rule::excludeIf($usesPriceMultiplier), Rule::requiredIf($published && !$usesPriceMultiplier), ...$amountRules],
@@ -160,7 +169,8 @@ class AmdRentOptionsController extends Controller
         ]);
 
         $coverage = $this->coverage($data['coverage'] ?? [], $kind);
-        $option = DB::transaction(function () use ($organizationId, $kind, $id, $data, $coverage, $published) {
+        $terms = $isPlus ? [] : ['description' => $data['description'] ?? null, 'exclusions' => $data['exclusions'] ?? null];
+        $option = DB::transaction(function () use ($organizationId, $kind, $id, $data, $coverage, $published, $terms) {
             /** Checkout uses the same organization lock when validating the accepted prices. */
             Organization::where('is_active', true)->lockForUpdate()->findOrFail($organizationId);
             $option = $id ? AmdRentOption::where('organization_id', $organizationId)->lockForUpdate()->findOrFail($id)
@@ -189,8 +199,6 @@ class AmdRentOptionsController extends Controller
                 'vehicle_id' => $vehicle,
                 'vehicle_product_id' => $product,
                 'name' => $data['name'] ?? AmdRentOption::KINDS[$kind],
-                'description' => $data['description'] ?? null,
-                'exclusions' => $data['exclusions'] ?? null,
                 'coverage' => $coverage ?: null,
                 'protection_type' => $data['protection_type'] ?? null,
                 'provider' => ($data['protection_type'] ?? null) === 'policy' ? ($data['provider'] ?? null) : null,
@@ -204,7 +212,7 @@ class AmdRentOptionsController extends Controller
                 'is_available' => $kind !== 'service' || (bool) ($data['is_available'] ?? true),
                 'published' => $published,
                 'revision' => ($option->revision ?? 0) + 1,
-            ])->save();
+            ] + $terms)->save();
 
             return $option;
         }, 3);
