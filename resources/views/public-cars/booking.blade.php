@@ -108,8 +108,12 @@
             <label class="amd-booking-accept"><input type="checkbox" name="accept_driver_declaration" value="1" required><span>Confermo che i dati dichiarati per l’età e la condizione di neopatentato sono corretti. Al ritiro il noleggiatore verificherà la patente e i requisiti per il veicolo effettivamente consegnato.</span></label>
         @endif
         <div class="amd-booking-trap" aria-hidden="true"><label for="booking-website">Sito web</label><input id="booking-website" name="website" tabindex="-1" autocomplete="off"></div>
-        <p class="amd-booking-help">I dati completi del conducente e i documenti saranno verificati dal noleggiatore prima della consegna. <a href="{{ config('public_cars.privacy_url') ?: route('public-site.privacy') }}" target="_blank" rel="noopener noreferrer">Informativa privacy (nuova scheda)</a>.</p>
-        <label class="amd-booking-accept" for="accept-privacy"><input id="accept-privacy" name="accept_privacy" type="checkbox" value="1" required><span>Ho preso visione dell’<a href="{{ config('public_cars.privacy_url') ?: route('public-site.privacy') }}" target="_blank" rel="noopener noreferrer">informativa privacy (nuova scheda)</a>.</span></label>
+        <p class="amd-booking-help">I dati completi del conducente e i documenti saranno verificati dal noleggiatore prima della consegna.</p>
+        <label class="amd-booking-accept" for="accept-privacy">
+            <input id="accept-privacy" name="accept_privacy" type="checkbox" value="1" required>
+            <span>Ho preso visione dell’<a href="{{ config('public_cars.privacy_url') ?: route('public-site.privacy') }}"
+                target="_blank" rel="noopener noreferrer" aria-label="Informativa privacy, si apre in una nuova scheda">informativa privacy</a>.</span>
+        </label>
         @if($currentTerms)
         <p>Se vuoi rinunciare al noleggio, invia la richiesta dall’area cliente almeno {{ \App\Models\PublicBooking::CANCELLATION_NOTICE_HOURS }} ore prima del ritiro.</p>
         <p><a class="amd-button amd-button-secondary" href="{{ app(\App\Services\LegalDocuments::class)->bookingUrl($legalSnapshot) }}"
@@ -117,7 +121,7 @@
         <label class="amd-booking-accept" for="accept-conditions">
             <input id="accept-conditions" name="accept_conditions" type="checkbox" value="1" required
                    @error('accept_conditions') aria-invalid="true" aria-describedby="accept-conditions-error" @enderror>
-            <span>Ho letto e accetto le condizioni di noleggio e l’Allegato A.</span>
+            <span>Dichiaro di aver preso visione dei 38 articoli delle condizioni generali di noleggio e dell’Allegato A. Ne accetto il contenuto.</span>
         </label>
         @error('accept_conditions')<p id="accept-conditions-error" class="amd-field-error">{{ $message }}</p>@enderror
         @endif
