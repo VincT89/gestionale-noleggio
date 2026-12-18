@@ -59,7 +59,9 @@ class PublicBookingRedirectTest extends PublicBookingTestCase
         $data = $this->form();
         DB::table('vehicle_pricelists')->where('id', 1)->update(['deposit_cents' => 60000]);
         $this->post(route('public-cars.booking.store', 1), $data)->assertRedirect($this->formUrl())->assertSessionHasErrors('booking');
-        $this->get($this->formUrl())->assertOk()->assertSee('Controlla il riepilogo aggiornato')->assertSee('600,00');
+        $page = $this->get($this->formUrl())->assertOk()->assertSee('Controlla il riepilogo aggiornato')
+            ->assertSee('potrebbe essere richiesta una cauzione')->assertDontSee('600,00');
+        $this->assertSame(60000, $page->viewData('car')['deposit_cents']);
         $this->assertDatabaseCount('public_bookings', 0);
     }
 

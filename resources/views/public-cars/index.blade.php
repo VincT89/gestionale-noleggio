@@ -125,7 +125,7 @@
                     $modelLabel = $car['title'].($car['product_id'] !== null ? ' o similari' : '');
                 @endphp
                 <article class="amd-car" aria-labelledby="car-{{ $car['id'] }}">
-                    <figure class="amd-car-photo">@if($car['has_photo'])<img src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" loading="lazy" width="360" height="240">@if($car['photo_is_reference'])<figcaption>Immagine indicativa del modello</figcaption>@endif @else<span>Foto non disponibile</span>@endif</figure>
+                    <figure class="amd-car-photo">@if($car['has_photo'])<img src="{{ route($routePrefix.'.photo', ['pricelist' => $car['id'], 'v' => $car['photo_media_id'] ?? null]) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" loading="lazy" width="360" height="240">@if($car['photo_is_reference'])<figcaption>Immagine indicativa del modello</figcaption>@endif @else<span>Foto non disponibile</span>@endif</figure>
                     <div class="amd-car-info"><h3 id="car-{{ $car['id'] }}">{{ $segmentTitle ?? $modelLabel }}</h3>
                         @if($segmentTitle !== null && $segmentTitle !== $modelLabel)<p>{{ $modelLabel }}</p>@endif
                         @if(!empty($car['is_demo']))<p>Auto dimostrativa: prezzi e copertura simulati, prenotazioni disabilitate.</p>@endif

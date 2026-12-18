@@ -15,8 +15,7 @@ class PublicVehiclePhoto
     /** @return array{mime_type: string, is_reference: bool, disk?: string, path?: string, media_id?: int, management_origin?: string}|null */
     public function forVehicle(Vehicle $vehicle, bool $allowRemote = true): ?array
     {
-        $segment = $vehicle->product;
-        $media = $segment ? $this->segmentMedia($segment) : null;
+        $media = $vehicle->product?->currentSegmentPhoto();
         if ($media) {
             if ($photo = $this->localSegmentMedia($media)) return $photo;
             if ($allowRemote && ($origin = $this->managementOrigin()) !== null) {
@@ -31,7 +30,7 @@ class PublicVehiclePhoto
     /** @return array{disk: string, path: string, mime_type: string, is_reference: bool, media_id: int}|null */
     public function localSegmentPhoto(VehicleProduct $segment): ?array
     {
-        $media = $this->segmentMedia($segment);
+        $media = $segment->currentSegmentPhoto();
 
         return $media ? $this->localSegmentMedia($media) : null;
     }
@@ -57,13 +56,6 @@ class PublicVehiclePhoto
         }
 
         return null;
-    }
-
-    private function segmentMedia(VehicleProduct $segment): ?Media
-    {
-        return $segment->getMedia('segment_photo')
-            ->sortByDesc('id')
-            ->first(fn (Media $media) => in_array($media->mime_type, VehicleProduct::PHOTO_MIME_TYPES, true));
     }
 
     private function localSegmentMedia(Media $media): ?array

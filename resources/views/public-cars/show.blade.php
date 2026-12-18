@@ -6,6 +6,9 @@
     $customPickup = !empty($filters['request_delivery']);
     $customReturn = $customPickup && !empty($filters['request_custom_return']);
     $demoOptions = !empty($car['is_demo']) && isset($bookingOptions);
+    $photoUrl = !empty($car['has_photo'])
+        ? route($routePrefix.'.photo', ['pricelist' => $car['id'], 'v' => $car['photo_media_id'] ?? null])
+        : null;
 @endphp
 <a class="amd-back" href="{{ route($routePrefix.'.index', $filters) }}">Torna ai risultati</a>
 @if(!$car)
@@ -22,15 +25,15 @@
     @if($errors->any())<div class="amd-errors" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     <div class="amd-detail" @if($demoOptions) data-options-layout @endif>
         <section class="amd-detail-info" aria-label="Dettagli dell’auto">
-            @if($car['has_photo'])
+            @if($photoUrl)
                 <figure class="amd-detail-figure">
-                    <img class="amd-detail-photo" src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" width="720" height="480">
+                    <img class="amd-detail-photo" src="{{ $photoUrl }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" width="720" height="480">
                     @if($car['photo_is_reference'])<figcaption>Immagine indicativa del modello. Colore e allestimento possono variare.</figcaption>@endif
                     <button class="amd-button amd-button-secondary amd-photo-open" type="button" data-photo-open aria-haspopup="dialog" aria-controls="car-photo-dialog" hidden>Guarda la foto</button>
                 </figure>
                 <dialog id="car-photo-dialog" class="amd-photo-dialog" data-photo-dialog aria-label="Foto di {{ $car['title'] }}">
                     <button class="amd-button amd-button-secondary" type="button" data-photo-close autofocus>Chiudi foto</button>
-                    <figure><img src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['title'] }}" loading="lazy" width="720" height="480"><figcaption>{{ $car['photo_is_reference'] ? 'Immagine indicativa del modello. Colore e allestimento possono variare.' : $car['title'] }}</figcaption></figure>
+                    <figure><img src="{{ $photoUrl }}" alt="{{ $car['title'] }}" loading="lazy" width="720" height="480"><figcaption>{{ $car['photo_is_reference'] ? 'Immagine indicativa del modello. Colore e allestimento possono variare.' : $car['title'] }}</figcaption></figure>
                 </dialog>
             @endif
             <h2>Caratteristiche</h2><dl class="amd-specs amd-specs-detail">

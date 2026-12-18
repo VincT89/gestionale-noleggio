@@ -9,6 +9,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
 use Tests\Support\PublicCarsTestCase;
 
 class PublicVehiclePhotoTest extends PublicCarsTestCase
@@ -86,6 +87,31 @@ class PublicVehiclePhotoTest extends PublicCarsTestCase
         Storage::disk($previousPhoto->disk)->assertExists($previousPhoto->getPathRelativeToRoot());
     }
 
+    public function test_unreadable_replacement_leaves_the_previous_segment_photo_visible(): void
+    {
+        config(['filesystems.default' => 'public']);
+        $offer = $this->offer();
+        $segment = $offer->vehicle->product;
+        $upload = route('fleet-products.photo', $segment);
+        $this->actingAs($this->publisher())
+            ->post($upload, ['segment_photo' => UploadedFile::fake()->createWithContent('prima.png', $this->png())])
+            ->assertSessionHasNoErrors();
+        $original = $segment->fresh()->currentSegmentPhoto();
+
+        $disk = Storage::disk('public');
+        $unreadableDisk = Mockery::mock($disk);
+        $unreadableDisk->shouldReceive('readStream')->once()->andReturn(false);
+        Storage::set('public', $unreadableDisk);
+        $this->post($upload, ['segment_photo' => UploadedFile::fake()->image('nuova.png', 2, 2)])
+            ->assertRedirect(route('fleet-products.edit', $segment))
+            ->assertSessionHasErrorsIn('segmentPhoto', ['segment_photo' => 'ERA non riesce a leggere la foto appena caricata. Prova a caricarla di nuovo.'])
+            ->assertSessionMissing('status');
+        Storage::set('public', $disk);
+
+        $this->assertSame([$original->id], $segment->fresh()->getMedia('segment_photo')->modelKeys());
+        $this->assertSame($this->png(), $this->get(route('public-cars.photo', $offer->pricelist_id))->assertOk()->streamedContent());
+    }
+
     public function test_public_site_uses_the_current_segment_photo_even_when_era_has_separate_storage(): void
     {
         $managementOrigin = 'https://era.example.test';
@@ -115,8 +141,11 @@ class PublicVehiclePhotoTest extends PublicCarsTestCase
         /** The public request shares the media row, while its local disk has no copy of that file. */
         Storage::set('public', $publicDisk);
         Http::fake([$firstUrl => Http::response($bytes, 200, ['Content-Type' => 'image/png'])]);
-        $this->get($publicOrigin.route('public-cars.index', $this->period(), false))
-            ->assertOk()->assertViewHas('results', fn ($results) => $results->first()['has_photo'] && $results->first()['photo_is_reference']);
+        $searchUrl = $publicOrigin.route('public-cars.index', $this->period(), false);
+        $firstPhotoPath = route('public-cars.photo', ['pricelist' => $pricelist, 'v' => $firstPhoto->id], false);
+        $this->get($searchUrl)->assertOk()
+            ->assertViewHas('results', fn ($results) => $results->first()['has_photo'] && $results->first()['photo_is_reference'])
+            ->assertSee($firstPhotoPath, false);
         $image = $this->get($publicPhoto)->assertOk()->assertHeader('Content-Type', 'image/png')->assertContent($bytes);
         $this->assertTrue($image->baseResponse->headers->hasCacheControlDirective('no-store'));
         Http::assertSent(fn ($request) => $request->url() === $firstUrl);
@@ -129,12 +158,16 @@ class PublicVehiclePhotoTest extends PublicCarsTestCase
         $replacement = $segment->fresh()->getFirstMedia('segment_photo');
         $newUrl = $managementOrigin.route('amd-rent.segment-photo', ['pricelist' => $pricelist, 'media' => $replacement->id], false);
         $this->assertNotSame($firstPhoto->id, $replacement->id);
+        $this->assertCount(1, $segment->fresh()->getMedia('segment_photo'));
+        $eraDisk->assertMissing($firstPhoto->getPathRelativeToRoot());
         $this->get($firstUrl)->assertNotFound();
 
         Storage::set('public', $publicDisk);
         Storage::disk('car_models')->put('toyota-yaris.png', $bytes);
         Http::fake([$newUrl => Http::sequence()
             ->push($newBytes, 200, ['Content-Type' => 'image/png'])->push('', 404)]);
+        $newPhotoPath = route('public-cars.photo', ['pricelist' => $pricelist, 'v' => $replacement->id], false);
+        $this->get($searchUrl)->assertOk()->assertSee($newPhotoPath, false)->assertDontSee($firstPhotoPath, false);
         $this->get($publicPhoto)->assertOk()->assertContent($newBytes);
         Http::assertSent(fn ($request) => $request->url() === $newUrl);
         $fallback = $this->get($publicPhoto)->assertOk()->assertHeader('Content-Type', 'image/png');

@@ -76,10 +76,16 @@ class AmdRentNotificationsTest extends PublicBookingTestCase
         $transport = $this->arrayMailer();
         $booking = $this->book();
         $rental = $booking->rental;
-        $snapshot = $rental->contractSnapshot()->sole()->pricing_snapshot;
+        $storedSnapshot = $rental->contractSnapshot()->sole();
+        $snapshot = $storedSnapshot->pricing_snapshot;
+        unset($snapshot['legal_documents']['pdf_layout']);
+        $storedSnapshot->update(['pricing_snapshot' => $snapshot]);
         $renderedWithSignatures = [];
-        View::composer('contracts.rental', function ($view) use (&$renderedWithSignatures) {
-            $renderedWithSignatures[] = $view->getData()['render_signatures'];
+        $renderedLayouts = [];
+        View::composer('contracts.rental', function ($view) use (&$renderedWithSignatures, &$renderedLayouts) {
+            $data = $view->getData();
+            $renderedWithSignatures[] = $data['render_signatures'];
+            $renderedLayouts[] = $data['legal_documents_snapshot']['pdf_layout'];
         });
 
         $this->confirmPayment($booking);
@@ -104,6 +110,7 @@ class AmdRentNotificationsTest extends PublicBookingTestCase
         $this->app->terminate();
 
         $this->assertSame([false, true], $renderedWithSignatures);
+        $this->assertSame(['era-articles-only', 'era-articles-only'], $renderedLayouts);
         $this->assertCount(5, $transport->messages());
         $email = $transport->messages()->last()->getOriginalMessage();
         $this->assertSame(self::CUSTOMER, $email->getTo()[0]->getAddress());

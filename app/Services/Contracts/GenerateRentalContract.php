@@ -9,6 +9,7 @@ use App\Models\Location;
 use App\Models\Customer;
 use App\Models\RentalContractSnapshot;
 use App\Domain\Pricing\VehiclePricingService;
+use App\Services\LegalDocuments;
 use App\Services\AmdRent\BookingOptions;
 use App\Services\AmdRent\AdditionalDriverPricing;
 use Illuminate\Contracts\View\Factory as ViewFactory;
@@ -271,9 +272,13 @@ class GenerateRentalContract
             ];
         }
 
-        if (!is_array($storedSnap) && !$this->resolveCurrentContractMedia($rental)) {
-            /** A legacy PDF remains an existing agreement even when it predates stored pricing snapshots. */
-            $pricingSnapshot['legal_documents'] = app(\App\Services\LegalDocuments::class)->contractSnapshot();
+        $issuedContract = $this->resolveCurrentContractMedia($rental);
+        $issuedTerms = $issuedContract?->getCustomProperty('pricing_snapshot.legal_documents');
+        if (is_array($issuedTerms)) {
+            /** La copia già emessa determina anche il formato delle ristampe. */
+            $pricingSnapshot['legal_documents'] = $issuedTerms;
+        } elseif ($issuedContract === null) {
+            $pricingSnapshot['legal_documents'] = app(LegalDocuments::class)->contractForFirstPdf($pricingSnapshot['legal_documents'] ?? null);
         }
         if (($pricingSnapshot['mileage_policy'] ?? null) === \App\Services\AmdRent\MileageTerms::CURRENT) {
             $pricingData['mileage_policy'] = \App\Services\AmdRent\MileageTerms::CURRENT;

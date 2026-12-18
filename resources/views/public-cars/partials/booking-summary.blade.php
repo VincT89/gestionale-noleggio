@@ -10,7 +10,7 @@
 @endphp
 <div class="amd-trip-head">
     @if(!isset($booking) && $car['has_photo'])
-        <img src="{{ route($routePrefix.'.photo', $car['id']) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" width="98" height="65">
+        <img src="{{ route($routePrefix.'.photo', ['pricelist' => $car['id'], 'v' => $car['photo_media_id'] ?? null]) }}" alt="{{ $car['photo_is_reference'] ? 'Immagine indicativa: '.$car['title'] : $car['title'] }}" width="98" height="65">
     @endif
     <div><h2 id="booking-summary-title">Il tuo noleggio</h2>
         <h3>{{ $car['title'].(!isset($booking) && !empty($car['product_name']) ? ' o similari' : '') }}</h3>

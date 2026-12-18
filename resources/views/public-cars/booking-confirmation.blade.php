@@ -63,6 +63,9 @@
         <p>Hai bisogno di aiuto? Contatta <a href="{{ route('public-site.support') }}">Assistenza AMD Rent</a> indicando il riferimento {{ $booking->reference }}.</p>
         <p><a class="amd-button" href="{{ request()->routeIs('public-account.*') ? route('public-account.booking.pdf', ['reference' => $booking->reference, 'download' => 1]) : $booking->pdfUrl(true) }}">Scarica {{ $documentLabel }} PDF</a></p>
         <p><a class="amd-button amd-button-secondary" href="{{ request()->routeIs('public-account.*') ? route('public-account.booking.pdf', $booking->reference) : $booking->pdfUrl() }}" target="_blank" rel="noopener noreferrer">Stampa {{ $documentLabel }}</a></p>
+        @if($legalVersion = $car['legal_documents']['version'] ?? null)
+            <p><a href="{{ route('public-site.rental-conditions', ['version' => $legalVersion]) }}" target="_blank" rel="noopener noreferrer">Condizioni accettate e Allegato A (nuova scheda)</a></p>
+        @endif
         <a class="amd-button amd-button-secondary" href="{{ route($routePrefix.'.index', $filters) }}">Torna alla ricerca</a>
     </section>
     <aside class="amd-quote" aria-labelledby="booking-summary-title">@include('public-cars.partials.booking-summary')</aside>

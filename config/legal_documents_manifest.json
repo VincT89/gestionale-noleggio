@@ -429,6 +429,16 @@
         "id": "allegato-a",
         "sha256": "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0"
       }
+    ],
+    "eef1b096f3d60529c8bbb5a5691f6fcb647742e8b73f2429415a8b9a793cad9c": [
+      {
+        "id": "amd-rent",
+        "sha256": "fc60e7d1b28ff429df185c3e86008fae921f483f3c99e297d91af1bcf9a4e1e1"
+      },
+      {
+        "id": "allegato-a",
+        "sha256": "27decfe6a140f9b4afd939675d57f1dd8c98e7902ca28b06bcbb447d82b559c0"
+      }
     ]
   }
 }

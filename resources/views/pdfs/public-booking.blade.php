@@ -51,5 +51,4 @@ Stato della prenotazione <strong>{{ $booking->status_label }}</strong>.
 @endif
 </div>
 <p class="footer">Per informazioni indica il riferimento {{ $booking->reference }}.<br>AMD Rent - {{ route('public-cars.index') }}@foreach(['contact_mobile', 'contact_phone', 'contact_email'] as $contact) @if(config('public_cars.'.$contact)) · {{ config('public_cars.'.$contact) }} @endif @endforeach</p>
-@include('pdfs.partials.legal-documents', ['legalDocumentsSnapshot' => $car['legal_documents'] ?? null, 'legalDocumentsContext' => 'booking'])
 </body></html>

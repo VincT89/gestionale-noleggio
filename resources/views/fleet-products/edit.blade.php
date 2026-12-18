@@ -20,7 +20,7 @@
             @if($photoAvailable)
                 <figure class="space-y-2">
                     <figcaption class="font-semibold">Foto attuale del segmento</figcaption>
-                    <img src="{{ route('fleet-products.photo.show', $product) }}" alt="Foto rappresentativa di {{ $product->name }}" class="block w-64 max-w-full rounded border">
+                    <img src="{{ route('fleet-products.photo.show', ['product' => $product, 'v' => $photoId]) }}" alt="Foto rappresentativa di {{ $product->name }}" class="block w-64 max-w-full rounded border">
                 </figure>
             @elseif($photoMissing)
                 <p role="alert" class="rounded border border-red-500 p-3 font-semibold">La foto è registrata, ma ERA non riesce a leggere il file.</p>

@@ -48,7 +48,7 @@ class VehicleProductController extends Controller
             'members_q' => ['nullable', 'string', 'max:120'],
         ]);
 
-        $photo = $product->getFirstMedia('segment_photo');
+        $photo = $product->currentSegmentPhoto();
         $stream = $photo ? $this->openPhoto($photo) : null;
         $photoAvailable = is_resource($stream);
         if ($photoAvailable) fclose($stream);
@@ -56,6 +56,7 @@ class VehicleProductController extends Controller
         return view('fleet-products.edit', [
             'product' => $product,
             'photoAvailable' => $photoAvailable,
+            'photoId' => $photo?->id,
             'photoMissing' => $photo !== null && !$photoAvailable,
             'members' => $this->filterVehicles($product->vehicles()->withTrashed()->getQuery(), $filters['members_q'] ?? '')
                 ->orderBy('plate')->orderBy('id')->paginate(25, ['*'], 'members_page')->withQueryString(),
@@ -88,24 +89,43 @@ class VehicleProductController extends Controller
         $redirect = redirect()->route('fleet-products.edit', $product);
 
         try {
-            $photo = $product->addMedia($file)->usingFileName(Str::uuid().'.'.$file->extension())->toMediaCollection('segment_photo');
+            $photo = DB::transaction(function () use ($product, $file) {
+                $locked = VehicleProduct::whereKey($product->id)->lockForUpdate()->firstOrFail();
+                $candidate = $locked->addMedia($file)->usingFileName(Str::uuid().'.'.$file->extension())->toMediaCollection('segment_photo');
+                $stream = $this->openPhoto($candidate);
+                $readable = is_resource($stream) && fgetc($stream) !== false;
+                if (is_resource($stream)) fclose($stream);
+
+                if (!$readable) {
+                    $candidate->delete();
+                    return null;
+                }
+
+                return $candidate;
+            });
         } catch (FileCannotBeAdded | FilesystemException | InvalidArgumentException $exception) {
             report($exception);
             return $redirect->withErrors(['segment_photo' => 'ERA non è riuscita a salvare la foto del segmento. Riprova.'], 'segmentPhoto');
         }
 
-        $stream = $this->openPhoto($photo);
-        if (!is_resource($stream)) {
+        if ($photo === null) {
             return $redirect->withErrors(['segment_photo' => 'ERA non riesce a leggere la foto appena caricata. Prova a caricarla di nuovo.'], 'segmentPhoto');
         }
-        fclose($stream);
+
+        /** Dopo il commit rimuove solo le foto precedenti, anche con due caricamenti ravvicinati. */
+        try {
+            $product->media()->where('collection_name', 'segment_photo')->where('id', '<', $photo->id)
+                ->get()->each(fn (Media $previous) => $previous->delete());
+        } catch (FilesystemException | InvalidArgumentException $exception) {
+            report($exception);
+        }
 
         return $redirect->with('status', 'Foto del segmento aggiornata.');
     }
 
     public function showPhoto(VehicleProduct $product)
     {
-        $photo = $product->getFirstMedia('segment_photo');
+        $photo = $product->currentSegmentPhoto();
         $stream = $photo ? $this->openPhoto($photo) : null;
         abort_unless(is_resource($stream), 404);
 

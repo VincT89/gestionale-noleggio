@@ -60,6 +60,7 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
         $previousVersion = '6899c311cc9de911a3224483be8b37fc8789680b004f772032336f5d63c4f80b';
         $page = $this->checkout()->assertSee('name="accept_conditions" type="checkbox" value="1" required', false)
             ->assertSee('name="legal_documents_version" value="'.$service->currentBookingVersion().'"', false)
+            ->assertSee('Info condizioni e Allegato A')
             ->assertSee($service->bookingUrl(), false);
         $this->assertNotSame($previousVersion, $service->currentBookingVersion());
         $data = $this->submission($page);
@@ -100,25 +101,24 @@ class CurrentRentalTermsTest extends PublicBookingTestCase
         $service = app(LegalDocuments::class);
         $accepted = $booking->quote_snapshot['legal_documents'];
         $this->assertSame($service->currentBookingVersion(), $accepted['version']);
-        $this->assertSame(['integrazione', 'era', 'allegato-a'], array_column($accepted['documents'], 'id'));
+        $this->assertSame(['amd-rent', 'allegato-a'], array_column($accepted['documents'], 'id'));
         $this->assertNotNull($accepted['accepted_at']);
         $snapshot = RentalContractSnapshot::where('rental_id', $booking->rental_id)->firstOrFail()->pricing_snapshot;
         $this->assertSame(MileageTerms::CURRENT, $snapshot['mileage_policy']);
         $this->assertSame(2600, $snapshot['monthly_km_limit']);
         $this->assertArrayNotHasKey('included_km_total', $snapshot);
-        $this->assertSame([$accepted['documents'][1], $accepted['documents'][0], $accepted['documents'][2]], $snapshot['legal_documents']['documents']);
+        $this->assertSame(['era', 'amd-rent', 'allegato-a'], array_column($snapshot['legal_documents']['documents'], 'id'));
+        $this->assertSame($accepted['documents'], array_slice($snapshot['legal_documents']['documents'], 1));
         $this->assertSame($accepted['version'], $snapshot['legal_documents']['booking_version']);
         $html = view('pdfs.public-booking', ['booking' => $booking, 'car' => $booking->quote_snapshot])->render();
         $this->assertStringContainsString('110,00 EUR', $html);
         $this->assertStringContainsString('Servizio di prenotazione aggiuntivo (10%)', $html);
         $this->assertStringContainsString('100,00 EUR', $html);
-        $this->assertStringContainsString('Condizioni delle prenotazioni online, pagina 1', $html);
-        $this->assertStringContainsString('Allegato A — Tariffario, pagina 1', $html);
+        $this->assertStringNotContainsString('Condizioni delle prenotazioni online, pagina', $html);
+        $this->assertStringNotContainsString('Allegato A — Tariffario, pagina', $html);
         $this->assertStringNotContainsString('Condizioni generali AMD Rent, pagina', $html);
-        $documents = $service->documentsForSnapshot($accepted);
-        preg_match_all('~src="data:image/png;base64,([^"]+)"~', $html, $images);
-        $appendixHashes = array_map(fn (string $encoded) => hash('sha256', base64_decode($encoded, true)), array_slice($images[1], 1));
-        $this->assertSame(array_column(array_merge(...array_column($documents, 'pages')), 'sha256'), $appendixHashes);
+        $this->assertSame(1, substr_count($html, 'src="data:image/png;base64,'));
+        $this->get($booking->confirmationUrl())->assertOk()->assertSee($service->bookingUrl($accepted), false);
         $response = $this->get($booking->pdfUrl())->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->export('booking.pdf', $response->getContent());
     }

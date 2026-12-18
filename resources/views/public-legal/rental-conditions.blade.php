@@ -1,8 +1,8 @@
 @extends('layouts.public-cars')
 @section('title', 'Condizioni della prenotazione AMD Rent')
-@section('description', 'Consulta le condizioni generali di noleggio, le condizioni della prenotazione online e il tariffario degli addebiti accessori.')
+@section('description', 'Consulta le condizioni generali di noleggio e l’Allegato A.')
 @section('content')
-<link rel="stylesheet" href="{{ asset('css/legal-documents.css') }}">
+<link rel="stylesheet" href="{{ asset('css/legal-documents.css') }}?v=2">
 <section class="amd-section-inner amd-rental-documents" aria-labelledby="rental-conditions-title">
     <header class="amd-rental-documents-heading">
         <h1 id="rental-conditions-title">Condizioni della prenotazione</h1>

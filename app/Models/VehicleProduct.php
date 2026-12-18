@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 class VehicleProduct extends Model implements HasMedia
 {
@@ -18,7 +19,14 @@ class VehicleProduct extends Model implements HasMedia
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('segment_photo')->useDisk(config('filesystems.default', 'public'))
-            ->acceptsMimeTypes(self::PHOTO_MIME_TYPES)->singleFile();
+            ->acceptsMimeTypes(self::PHOTO_MIME_TYPES);
+    }
+
+    public function currentSegmentPhoto(): ?Media
+    {
+        return $this->getMedia('segment_photo')
+            ->sortByDesc('id')
+            ->first(fn (Media $media) => in_array($media->mime_type, self::PHOTO_MIME_TYPES, true));
     }
 
     public const PUBLIC_RENTAL_CATEGORIES = [

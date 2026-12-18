@@ -1,12 +1,13 @@
 @php
     $legalDocuments = app(\App\Services\LegalDocuments::class);
-    $resolvedLegalDocuments = $legalDocuments->pdfDocumentsForSnapshot($legalDocumentsSnapshot ?? null, $legalDocumentsContext ?? 'booking');
-    $contractBookingUrl = ($legalDocumentsContext ?? null) === 'contract'
+    $legalDocumentsContext = $legalDocumentsContext ?? 'booking';
+    $resolvedLegalDocuments = $legalDocuments->pdfDocumentsForSnapshot($legalDocumentsSnapshot ?? null, $legalDocumentsContext);
+    $contractBookingUrl = $legalDocumentsContext === 'contract'
         ? $legalDocuments->contractBookingUrl($legalDocumentsSnapshot ?? []) : null;
 @endphp
 @if($resolvedLegalDocuments !== [])
     <p style="font-size:8px; line-height:1.4; margin-top:12px; word-wrap:break-word;">
-        {{ $contractBookingUrl ? 'Versione delle condizioni del contratto' : 'Versione delle condizioni allegate' }} {{ $legalDocumentsSnapshot['version'] }}.
+        {{ $legalDocumentsContext === 'contract' ? 'Versione delle condizioni del contratto' : 'Versione delle condizioni allegate' }} {{ $legalDocumentsSnapshot['version'] }}.
         @if(!empty($legalDocumentsSnapshot['accepted_at']))
             Accettata il {{ \Carbon\CarbonImmutable::parse($legalDocumentsSnapshot['accepted_at'])->setTimezone('Europe/Rome')->format('d/m/Y H:i:s') }} (ora italiana).
         @elseif(!empty($legalDocumentsSnapshot['booking_accepted_at']))

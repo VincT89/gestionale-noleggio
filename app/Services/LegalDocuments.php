@@ -9,15 +9,21 @@ use RuntimeException;
 
 class LegalDocuments
 {
-    private const BOOKING_IDS = ['integrazione', 'era', 'allegato-a'];
-    private const PREVIOUS_ONLINE_BOOKING_IDS = ['integrazione', 'allegato-a'];
-    private const PREVIOUS_AMD_BOOKING_IDS = [
+    private const BOOKING_IDS = ['amd-rent', 'allegato-a'];
+    private const PREVIOUS_BOOKING_IDS = [
+        ['integrazione', 'era', 'allegato-a'],
+        ['integrazione', 'allegato-a'],
         ['integrazione', 'amd-rent', 'allegato-a'],
-        ['amd-rent', 'allegato-a'],
     ];
-    private const CONTRACT_IDS = ['era', 'integrazione', 'allegato-a'];
     private const OFFLINE_CONTRACT_IDS = ['era', 'allegato-a'];
-    private const ONLINE_CONTRACT_PDF_LAYOUT = 'era-only';
+    private const CONTRACT_IDS = [
+        self::OFFLINE_CONTRACT_IDS,
+        ['era', 'amd-rent', 'allegato-a'],
+        ['era', 'integrazione', 'allegato-a'],
+        ['era', 'integrazione', 'amd-rent', 'allegato-a'],
+    ];
+    private const LEGACY_ONLINE_CONTRACT_PDF_LAYOUT = 'era-only';
+    private const CONTRACT_PDF_LAYOUT = 'era-articles-only';
 
     public function bookingSnapshot(DateTimeInterface|string|null $acceptedAt = null): array
     {
@@ -34,16 +40,16 @@ class LegalDocuments
             unset($bookingReferences['era']);
             $references = [$era, ...array_values($bookingReferences)];
         } else {
-            /** Offline ERA rentals use their own conditions and tariff annex, without the online AMD Rent rules. */
+            /** Il riferimento al tariffario resta nella pratica anche quando le pagine non vengono stampate. */
             $references = $this->currentReferences(self::OFFLINE_CONTRACT_IDS);
         }
 
         $snapshot = $this->snapshot($references, null);
+        /** Il formato memorizzato preserva le appendici dei contratti già generati. */
+        $snapshot['pdf_layout'] = self::CONTRACT_PDF_LAYOUT;
         if ($bookingSnapshot !== null) {
             $snapshot['booking_accepted_at'] = $bookingSnapshot['accepted_at'];
             $snapshot['booking_version'] = $bookingSnapshot['version'];
-            /** Save the format so reprints of older contracts keep their original appendices. */
-            $snapshot['pdf_layout'] = self::ONLINE_CONTRACT_PDF_LAYOUT;
         }
 
         return $snapshot;
@@ -52,6 +58,18 @@ class LegalDocuments
     public function currentBookingVersion(): string
     {
         return $this->version($this->currentReferences(self::BOOKING_IDS));
+    }
+
+    public function contractForFirstPdf(?array $snapshot): array
+    {
+        if (empty($snapshot)) {
+            return $this->contractSnapshot();
+        }
+
+        /** Le pratiche ancora senza PDF mantengono le condizioni acquisite e usano il layout corrente. */
+        $snapshot['pdf_layout'] = self::CONTRACT_PDF_LAYOUT;
+
+        return $snapshot;
     }
 
     public function bookingUrl(?array $snapshot = null): string
@@ -85,9 +103,8 @@ class LegalDocuments
             return [];
         }
         $allowedSequences = match ($context) {
-            'booking' => [self::BOOKING_IDS, self::PREVIOUS_ONLINE_BOOKING_IDS, ...self::PREVIOUS_AMD_BOOKING_IDS],
-            'contract' => [self::CONTRACT_IDS, self::OFFLINE_CONTRACT_IDS,
-                ...array_map(fn (array $ids) => ['era', ...$ids], self::PREVIOUS_AMD_BOOKING_IDS)],
+            'booking' => [self::BOOKING_IDS, ...self::PREVIOUS_BOOKING_IDS],
+            'contract' => self::CONTRACT_IDS,
             default => throw new InvalidArgumentException('Contesto documentale non valido.'),
         };
         if (($snapshot['schema'] ?? null) !== 1 || !is_array($snapshot['documents'] ?? null)
@@ -104,7 +121,8 @@ class LegalDocuments
     public function pdfDocumentsForSnapshot(?array $snapshot, string $context): array
     {
         $documents = $this->documentsForSnapshot($snapshot, $context);
-        if ($context === 'contract' && ($snapshot['pdf_layout'] ?? null) === self::ONLINE_CONTRACT_PDF_LAYOUT) {
+        if ($context === 'contract' && in_array($snapshot['pdf_layout'] ?? null,
+            [self::CONTRACT_PDF_LAYOUT, self::LEGACY_ONLINE_CONTRACT_PDF_LAYOUT], true)) {
             $documents = array_slice($documents, 0, 1);
         }
         foreach ($documents as &$document) {
@@ -120,7 +138,7 @@ class LegalDocuments
 
     public function contractBookingUrl(array $snapshot): ?string
     {
-        if (($snapshot['pdf_layout'] ?? null) !== self::ONLINE_CONTRACT_PDF_LAYOUT) {
+        if (($snapshot['pdf_layout'] ?? null) !== self::LEGACY_ONLINE_CONTRACT_PDF_LAYOUT) {
             return null;
         }
 

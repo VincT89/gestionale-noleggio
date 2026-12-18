@@ -277,6 +277,7 @@ class PublicVehicleSearch
             'description' => null,
             'has_photo' => $photo !== null,
             'photo_is_reference' => $photo['is_reference'] ?? false,
+            'photo_media_id' => $photo['media_id'] ?? null,
             'total_cents' => (int) $quote['total'],
             'days' => (int) $quote['days'],
             'deposit_cents' => (int) $quote['deposit'],
